@@ -1,0 +1,63 @@
+{
+  "expo": {
+    "name": "ZUGU",
+    "slug": "zugu-mobile",
+    "scheme": "zugu",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.zugu.mobile"
+    },
+    "android": {
+      "package": "com.zugu.mobile",
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION"
+      ],
+      "adaptiveIcon": {
+        "backgroundColor": "#1769E8",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "splash": {
+      "backgroundColor": "#1769E8",
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-font",
+      "expo-splash-screen",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "ZUGU uses your location to set pickup points and support active rides."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "ZUGU uses your camera to scan rider and passenger QR codes.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/icon.png",
+          "color": "#1769E8"
+        }
+      ]
+    ]
+  }
+}

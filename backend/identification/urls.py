@@ -1,0 +1,41 @@
+from django.urls import path
+
+from .views import (
+    AdminIdentificationActivateView,
+    AdminIdentificationListView,
+    AdminIdentificationLogsView,
+    AdminIdentificationRevokeView,
+    AdminIdentificationStatisticsView,
+    AdminIdentificationSuspendView,
+    MyIdentificationHistoryView,
+    MyIdentificationView,
+    MyQRRegenerateView,
+    MyQRRevokeView,
+    MyQRView,
+    PublicQRVerificationView,
+    QRVerificationView,
+    TripVerificationStatusView,
+    TripIdentityHistoryView,
+    VerifyTripPassengerView,
+    VerifyTripRiderView,
+)
+
+urlpatterns = [
+    path('me/', MyIdentificationView.as_view(), name='identification-me'),
+    path('me/qr/', MyQRView.as_view(), name='identification-my-qr'),
+    path('me/qr/regenerate/', MyQRRegenerateView.as_view(), name='identification-qr-regenerate'),
+    path('me/qr/revoke/', MyQRRevokeView.as_view(), name='identification-qr-revoke'),
+    path('verify/', QRVerificationView.as_view(), name='identification-verify'),
+    path('public/verify/<str:secure_reference>/', PublicQRVerificationView.as_view(), name='identification-public-verify'),
+    path('my-history/', MyIdentificationHistoryView.as_view(), name='identification-my-history'),
+    path('trips/<str:trip_id>/verify-rider/', VerifyTripRiderView.as_view(), name='identification-verify-rider'),
+    path('trips/<str:trip_id>/verify-passenger/', VerifyTripPassengerView.as_view(), name='identification-verify-passenger'),
+    path('trips/<str:trip_id>/verification-status/', TripVerificationStatusView.as_view(), name='identification-trip-status'),
+    path('trips/<str:trip_id>/identity-history/', TripIdentityHistoryView.as_view(), name='identification-trip-history'),
+    path('admin/', AdminIdentificationListView.as_view(), name='identification-admin-list'),
+    path('admin/logs/', AdminIdentificationLogsView.as_view(), name='identification-admin-logs'),
+    path('admin/statistics/', AdminIdentificationStatisticsView.as_view(), name='identification-admin-statistics'),
+    path('admin/<int:identification_id>/revoke/', AdminIdentificationRevokeView.as_view(), name='identification-admin-revoke'),
+    path('admin/<int:identification_id>/activate/', AdminIdentificationActivateView.as_view(), name='identification-admin-activate'),
+    path('admin/<int:identification_id>/suspend/', AdminIdentificationSuspendView.as_view(), name='identification-admin-suspend'),
+]

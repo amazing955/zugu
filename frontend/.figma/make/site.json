@@ -1,0 +1,10 @@
+{
+  "description": "Connects Hoima passengers with verified boda boda riders for safer, convenient rides, while helping riders manage trips and earnings.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

@@ -1,0 +1,43 @@
+# Secrets and environment files
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+DOC
+*.pem
+*.key
+*service-account*.json
+*firebase-adminsdk*.json
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.sqlite3
+*.db
+.venv/
+venv/
+ENV/
+
+# User uploads and private data
+backend/media/
+backend/private_incident_media/
+
+# JavaScript / Expo / build output
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+.expo/
+**/.expo/
+.vite/
+coverage/
+.turbo/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

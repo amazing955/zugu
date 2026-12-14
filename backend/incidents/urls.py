@@ -1,0 +1,43 @@
+from django.urls import path
+
+from .views import (
+    AdminIncidentAssignView,
+    AdminIncidentCloseView,
+    AdminIncidentEvidenceReviewView,
+    AdminIncidentListView,
+    AdminIncidentRejectView,
+    AdminIncidentRequestInformationView,
+    AdminIncidentResolveView,
+    AdminIncidentStatisticsView,
+    AdminIncidentStatusView,
+    IncidentActivitiesView,
+    IncidentCreateView,
+    IncidentDetailView,
+    IncidentEvidenceDownloadView,
+    IncidentEvidenceView,
+    IncidentHistoryView,
+    IncidentInformationRequestsView,
+    IncidentInformationResponseView,
+    MyIncidentsView,
+)
+
+urlpatterns = [
+    path('', IncidentCreateView.as_view(), name='incident-create'),
+    path('my-incidents/', MyIncidentsView.as_view(), name='incident-my-list'),
+    path('<int:incident_id>/', IncidentDetailView.as_view(), name='incident-detail'),
+    path('<int:incident_id>/evidence/', IncidentEvidenceView.as_view(), name='incident-evidence'),
+    path('evidence/<int:evidence_id>/download/', IncidentEvidenceDownloadView.as_view(), name='incident-evidence-download'),
+    path('evidence/<int:evidence_id>/review/', AdminIncidentEvidenceReviewView.as_view(), name='incident-evidence-review'),
+    path('<int:incident_id>/information-requests/', IncidentInformationRequestsView.as_view(), name='incident-information-requests'),
+    path('<int:incident_id>/information-requests/<int:request_id>/respond/', IncidentInformationResponseView.as_view(), name='incident-information-response'),
+    path('<int:incident_id>/history/', IncidentHistoryView.as_view(), name='incident-history'),
+    path('<int:incident_id>/activities/', IncidentActivitiesView.as_view(), name='incident-activities'),
+    path('admin/', AdminIncidentListView.as_view(), name='incident-admin-list'),
+    path('admin/statistics/', AdminIncidentStatisticsView.as_view(), name='incident-admin-statistics'),
+    path('admin/<int:incident_id>/assign/', AdminIncidentAssignView.as_view(), name='incident-admin-assign'),
+    path('admin/<int:incident_id>/status/', AdminIncidentStatusView.as_view(), name='incident-admin-status'),
+    path('admin/<int:incident_id>/request-information/', AdminIncidentRequestInformationView.as_view(), name='incident-admin-request-information'),
+    path('admin/<int:incident_id>/resolve/', AdminIncidentResolveView.as_view(), name='incident-admin-resolve'),
+    path('admin/<int:incident_id>/reject/', AdminIncidentRejectView.as_view(), name='incident-admin-reject'),
+    path('admin/<int:incident_id>/close/', AdminIncidentCloseView.as_view(), name='incident-admin-close'),
+]
