@@ -150,6 +150,31 @@ export function PassengerBookingCard() {
     ? tripsQuery.data?.find((trip) => trip.trip_id === recentRequest.trip_id) ?? recentRequest
     : null;
   const showRecentRequest = Boolean(latestRecentRequest && isActiveTrip(latestRecentRequest.status));
+
+  // Once the server confirms that this request is no longer active, return the
+  // booking screen to a clean state so the passenger can request another ride.
+  useEffect(() => {
+    if (!recentRequest || !tripsQuery.data) return;
+    const updatedRequest = tripsQuery.data.find(
+      (trip) => trip.trip_id === recentRequest.trip_id,
+    );
+    if (!updatedRequest || isActiveTrip(updatedRequest.status)) return;
+
+    // This effect synchronizes the local booking form with the server's terminal trip status.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setRecentRequest(null);
+    setPickup({ label: "", latitude: "", longitude: "" });
+    setDestination({ label: "", latitude: "", longitude: "" });
+    setPickupSuggestions([]);
+    setDestinationSuggestions([]);
+    setSearchingPickup(false);
+    setSearchingDestination(false);
+    setLocationError(null);
+    setFormError(null);
+    setTarget("pickup");
+    void queryClient.invalidateQueries({ queryKey: ["trips", "fare-estimate"] });
+  }, [recentRequest, tripsQuery.data, queryClient]);
+
   const passengerProfileMissing =
     tripsQuery.error instanceof ApiError &&
     tripsQuery.error.status === 404 &&
