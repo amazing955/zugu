@@ -5,7 +5,6 @@ import { router } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ErrorState } from "../common/ErrorState";
 import { AppIcon } from "../common/Icon";
-import { PrimaryButton } from "../common/PrimaryButton";
 import { ApiError } from "../../services/api/client";
 import {
   getPassengerTrips,

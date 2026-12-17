@@ -3,8 +3,6 @@ import { Linking, Modal, Pressable, ScrollView, Text, View } from "react-native"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AppCard } from "../cards/AppCard";
 import { ErrorState } from "../common/ErrorState";
-import { PrimaryButton } from "../common/PrimaryButton";
-import { SecondaryButton } from "../common/SecondaryButton";
 import { TextInputField } from "../common/TextInputField";
 import { getRiderProfile } from "../../services/api/riders";
 import {

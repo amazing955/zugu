@@ -45,11 +45,10 @@ export function RiderHomeMap({ target = null, targetLabel }: Props) {
   const [route, setRoute] = useState<[number, number][]>([]);
   const [openingNavigation, setOpeningNavigation] = useState(false);
 
+  const supportsGeolocation = typeof navigator !== "undefined" && Boolean(navigator.geolocation);
+
   useEffect(() => {
-    if (!navigator.geolocation) {
-      setPermissionMessage("Location is not supported by this browser.");
-      return;
-    }
+    if (!supportsGeolocation) return;
     const watchId = navigator.geolocation.watchPosition(
       (result) => {
         setPosition({ latitude: result.coords.latitude, longitude: result.coords.longitude });
@@ -59,13 +58,10 @@ export function RiderHomeMap({ target = null, targetLabel }: Props) {
       { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 },
     );
     return () => navigator.geolocation.clearWatch(watchId);
-  }, []);
+  }, [supportsGeolocation]);
 
   useEffect(() => {
-    if (!position || !target) {
-      setRoute([]);
-      return;
-    }
+    if (!position || !target) return;
     let cancelled = false;
     const url = `https://router.project-osrm.org/route/v1/driving/${position.longitude},${position.latitude};${target.longitude},${target.latitude}?overview=full&geometries=geojson`;
     void fetch(url)
@@ -104,13 +100,13 @@ export function RiderHomeMap({ target = null, targetLabel }: Props) {
         <FitRiderMap position={position} target={target} />
         {position ? <Marker position={[position.latitude, position.longitude]} icon={riderIcon} /> : null}
         {target ? <Marker position={[target.latitude, target.longitude]} icon={targetIcon} /> : null}
-        {route.length > 1 ? <Polyline positions={route} pathOptions={{ color: colors.green, weight: 5 }} /> : null}
+        {position && target && route.length > 1 ? <Polyline positions={route} pathOptions={{ color: colors.green, weight: 5 }} /> : null}
       </MapContainer>
       <View style={{ position: "absolute", top: 12, left: 12, right: 12, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.96)" }}>
         <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: position ? colors.green : "#D97706" }} />
         <View style={{ flex: 1 }}>
           <Text style={{ color: colors.text, fontFamily: typography.family.bold, fontSize: 11 }}>{target ? "Route to your next stop" : "Your rider map"}</Text>
-          <Text numberOfLines={1} style={{ color: colors.muted, fontFamily: typography.family.medium, fontSize: 10 }}>{target ? targetLabel : permissionMessage}</Text>
+          <Text numberOfLines={1} style={{ color: colors.muted, fontFamily: typography.family.medium, fontSize: 10 }}>{target ? targetLabel : supportsGeolocation ? permissionMessage : "Location is not supported by this browser."}</Text>
         </View>
       </View>
       {target ? (

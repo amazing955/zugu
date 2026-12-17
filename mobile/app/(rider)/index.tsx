@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Animated, Easing, Modal, Pressable, ScrollView, Text, View } from "react-native";
 import * as Location from "expo-location";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -15,11 +15,11 @@ import { StatusBadge } from "../../components/common/StatusBadge";
 import { getRiderProfile, setRiderAvailability, updateRiderLocation } from "../../services/api/riders";
 import { colors, radii, spacing, typography } from "../../theme/tokens";
 import { getAvailableTrips, getRiderTripDashboard, getRiderTrips, isActiveTrip, tripQueryKeys } from "../../services/api/trips";
-import { isRiderBackgroundLocationRunning, startRiderBackgroundLocation, stopRiderBackgroundLocation } from "../../services/location/riderBackgroundLocation";
+import { startRiderBackgroundLocation, stopRiderBackgroundLocation } from "../../services/location/riderBackgroundLocation";
 
 export default function RiderDashboard() {
   const queryClient = useQueryClient();
-  const motorcycleTravel = useRef(new Animated.Value(-150)).current;
+  const [motorcycleTravel] = useState(() => new Animated.Value(-150));
   const [viewedRequestId, setViewedRequestId] = useState<string | null>(null);
   const riderProfile = useQuery({
     queryKey: ["rider", "profile"],

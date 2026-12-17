@@ -21,7 +21,7 @@ from .services.push_service import send_push_notification
 from .services.tasks import deliver_push_notification
 from passengers.models import PassengerProfile, PassengerDocument
 from passengers.services.verification_service import approve_passenger, reject_passenger
-from riders.models import RiderProfile, RiderDocument
+from riders.models import Motorcycle, RiderProfile, RiderDocument
 from riders.services import approve_rider, reject_rider
 
 User = get_user_model()
@@ -169,6 +169,12 @@ class NotificationApiTests(APITestCase):
                 document_file=f'{document_type.lower()}.pdf',
                 status='APPROVED',
             )
+        Motorcycle.objects.create(
+            rider=rider_profile,
+            registration_number='UFX-123A',
+            make='Bajaj',
+            ownership_type='OWNED',
+        )
         with self.captureOnCommitCallbacks(execute=True):
             approve_rider(rider_profile, self.admin)
         self.assertTrue(Notification.objects.filter(

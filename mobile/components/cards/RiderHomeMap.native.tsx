@@ -62,10 +62,7 @@ export function RiderHomeMap({ target = null, targetLabel }: Props) {
   }, []);
 
   useEffect(() => {
-    if (!position || !target) {
-      setRoute([]);
-      return;
-    }
+    if (!position || !target) return;
     let cancelled = false;
     const url = `https://router.project-osrm.org/route/v1/driving/${position.longitude},${position.latitude};${target.longitude},${target.latitude}?overview=full&geometries=geojson`;
     void fetch(url)
@@ -141,7 +138,7 @@ export function RiderHomeMap({ target = null, targetLabel }: Props) {
             </View>
           </Marker>
         ) : null}
-        {route.length > 1 ? <Polyline coordinates={route} strokeColor={colors.green} strokeWidth={5} /> : null}
+        {position && target && route.length > 1 ? <Polyline coordinates={route} strokeColor={colors.green} strokeWidth={5} /> : null}
       </MapView>
 
       <View style={{ position: "absolute", top: 12, left: 12, right: 12, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.96)" }}>
