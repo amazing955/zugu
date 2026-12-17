@@ -26,7 +26,7 @@ WebBrowser.maybeCompleteAuthSession();
 const googleClientId = Constants.expoConfig?.extra?.googleWebClientId || process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || "";
 
 function normalizeUgandanPhone(value: string) {
-  const compact = value.replace(/[\\s()-]/g, "");
+  const compact = value.replace(/[\s().-]/g, "");
   if (compact.startsWith("0")) return `+256${compact.slice(1)}`;
   if (compact.startsWith("256")) return `+${compact}`;
   return compact;
@@ -131,13 +131,13 @@ export default function RegisterScreen() {
 
   function validateDetails() {
     if (username.trim().length < 3) return "Username must be at least 3 characters.";
-    if (!/^\\+256[0-9]{9}$/.test(normalizeUgandanPhone(phone))) return "Enter a valid Uganda phone number, for example +2567XXXXXXXX.";
-    if (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return "Enter a valid email address.";
+    if (!/^\+256[0-9]{9}$/.test(normalizeUgandanPhone(phone))) return "Enter a valid Uganda phone number, for example +2567XXXXXXXX.";
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return "Enter a valid email address.";
     if (password.length < 8) return "Password must be at least 8 characters.";
     if (password !== password2) return "Passwords do not match.";
     if (role === "RIDER") {
       if (!nationalId.trim() || !dateOfBirth.trim() || !address.trim() || !district.trim()) return "Complete your National ID, date of birth, address and district.";
-      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(dateOfBirth)) return "Enter date of birth in YYYY-MM-DD format.";
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)) return "Enter date of birth in YYYY-MM-DD format.";
       if (!plate.trim() || !make.trim() || !ownership) return "Enter your motorcycle number plate, make and ownership type.";
       if (!bikePhoto || !nationalIdFile || !permitFile || !logbookFile) return "Upload the motorcycle picture, National ID, driving permit and motorcycle logbook.";
     }
@@ -193,7 +193,7 @@ export default function RegisterScreen() {
   }
 
   async function sendGooglePhoneCode() {
-    if (!/^\\+256[0-9]{9}$/.test(normalizeUgandanPhone(phone))) { setError("Enter a valid Uganda phone number."); return; }
+    if (!/^\+256[0-9]{9}$/.test(normalizeUgandanPhone(phone))) { setError("Enter a valid Uganda phone number."); return; }
     setSubmitting(true);
     setError(null);
     try {
@@ -289,7 +289,28 @@ export default function RegisterScreen() {
               ) : null}
               {codeRequested ? <TextInputField label="SMS verification code" placeholder="6-digit code" value={code} onChangeText={setCode} keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" maxLength={6} /> : null}
               {error ? <ErrorState title="Check your details" message={error} /> : null}
-              <PrimaryButton title={codeRequested ? (role === "RIDER" ? "Submit rider application" : "Verify and create account") : "Send verification code"} onPress={() => void (codeRequested ? finishRegistration() : sendCode())} loading={submitting || isLoading} />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ disabled: submitting || isLoading, busy: submitting || isLoading }}
+                disabled={submitting || isLoading}
+                onPress={() => void (codeRequested ? finishRegistration() : sendCode())}
+                style={{
+                  minHeight: 54,
+                  width: "100%",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  borderRadius: radii.pill,
+                  backgroundColor: "#078447",
+                  borderWidth: 1,
+                  borderColor: "#078447",
+                  elevation: 4,
+                  opacity: submitting || isLoading ? 0.75 : 1,
+                }}
+              >
+                <Text style={{ color: colors.white, fontFamily: typography.family.extraBold, fontSize: 14 }}>
+                  {submitting || isLoading ? "Please wait..." : codeRequested ? (role === "RIDER" ? "Submit rider application" : "Verify and create account") : "Send verification code"}
+                </Text>
+              </Pressable>
               {codeRequested ? <SecondaryButton title="Resend verification code" onPress={() => void sendCode()} disabled={submitting || isLoading} /> : null}
             </>
           ) : (
@@ -299,7 +320,7 @@ export default function RegisterScreen() {
               <TextInputField label="Phone number" placeholder="+256 7XX XXX XXX" value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" />
               {codeRequested ? <TextInputField label="SMS verification code" placeholder="6-digit code" value={code} onChangeText={setCode} keyboardType="number-pad" maxLength={6} /> : null}
               {error ? <ErrorState title="Google registration" message={error} /> : null}
-              <PrimaryButton title={codeRequested ? "Verify phone and create account" : "Send phone verification code"} onPress={() => void (codeRequested ? finishGoogleRegistration() : sendGooglePhoneCode())} loading={submitting || googleSubmitting || isLoading} />
+              <PrimaryButton title={codeRequested ? "Verify phone and create account" : "Send phone verification code"} onPress={() => void (codeRequested ? finishGoogleRegistration() : sendGooglePhoneCode())} loading={submitting || googleSubmitting || isLoading} keepGreenWhenDisabled />
             </>
           )}
           <Text className="text-center" style={{ color: colors.muted, fontSize: 12, marginTop: 8 }}>

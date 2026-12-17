@@ -1,10 +1,8 @@
-import { Image, ScrollView, Text, View } from "react-native";
+import { Image, Pressable, ScrollView, Text, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { BrandLogo } from "../../components/common/BrandLogo";
-import { PrimaryButton } from "../../components/common/PrimaryButton";
-import { SecondaryButton } from "../../components/common/SecondaryButton";
 import { colors, radii, spacing, typography } from "../../theme/tokens";
 
 const HERO_PHOTO = "https://images.unsplash.com/photo-1667844141318-ee2ba9d088d6?crop=entropy&cs=tinysrgb&fit=crop&fm=jpg&q=85&w=900";
@@ -30,8 +28,20 @@ export default function WelcomeScreen() {
           <Text style={{ color: colors.ink, fontFamily: typography.family.extraBold, fontSize: 30, lineHeight: 38, letterSpacing: -0.8 }}>Move safely with ZUGU.</Text>
           <Text style={{ color: colors.muted, fontFamily: typography.family.medium, fontSize: 13, lineHeight: 21 }}>Book a ride, travel with confidence, or join our rider network and grow your income.</Text>
           <View style={{ gap: 12, marginTop: spacing.lg }}>
-            <PrimaryButton title="Register" onPress={() => router.push("/(auth)/register")} />
-            <SecondaryButton title="Login" onPress={() => router.push("/(auth)/login")} />
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push("/(auth)/register")}
+              style={{ minHeight: 54, width: "100%", alignItems: "center", justifyContent: "center", borderRadius: radii.pill, backgroundColor: "#078447", borderWidth: 1, borderColor: "#078447", elevation: 4 }}
+            >
+              <Text style={{ color: colors.white, fontFamily: typography.family.extraBold, fontSize: 14 }}>Register</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push("/(auth)/login")}
+              style={{ minHeight: 54, width: "100%", alignItems: "center", justifyContent: "center", borderRadius: radii.pill, backgroundColor: "#078447", borderWidth: 1, borderColor: "#078447", elevation: 4 }}
+            >
+              <Text style={{ color: colors.white, fontFamily: typography.family.extraBold, fontSize: 14 }}>Login</Text>
+            </Pressable>
           </View>
           <View className="flex-row items-center justify-center gap-2" style={{ marginTop: 8 }}>
             <Text style={{ color: colors.muted, fontFamily: typography.family.medium, fontSize: 10 }}>Safety built into every trip</Text>

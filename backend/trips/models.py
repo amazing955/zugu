@@ -81,7 +81,10 @@ class Trip(models.Model):
 
 
 class TripLocation(models.Model):
+    SOURCE_CHOICES = (('RIDER', 'Rider'), ('PASSENGER', 'Passenger'))
+
     trip = models.ForeignKey(Trip, on_delete=models.CASCADE, related_name='locations')
+    source = models.CharField(max_length=10, choices=SOURCE_CHOICES, default='RIDER', db_index=True)
     latitude = models.DecimalField(max_digits=9, decimal_places=6)
     longitude = models.DecimalField(max_digits=9, decimal_places=6)
     accuracy = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
@@ -179,3 +182,18 @@ class TripDecline(models.Model):
 
     def __str__(self):
         return f'{self.rider_id} declined {self.trip.trip_id}'
+
+
+class TripMessage(models.Model):
+    trip = models.ForeignKey(Trip, on_delete=models.CASCADE, related_name='messages')
+    sender = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='trip_messages')
+    body = models.CharField(max_length=1000)
+    created_at = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ('created_at', 'id')
+        indexes = [models.Index(fields=('trip', 'created_at'), name='trip_msg_trip_created_idx')]
+
+    def __str__(self):
+        return f'{self.trip.trip_id} · {self.sender_id}'

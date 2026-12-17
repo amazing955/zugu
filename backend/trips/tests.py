@@ -96,6 +96,79 @@ class TripModuleTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         return Trip.objects.get(trip_id=response.data['data']['trip_id'])
 
+    def test_passenger_cannot_cancel_after_rider_starts_trip(self):
+        trip = self.request_trip()
+        self.authenticate(self.rider_user)
+        self.client.post(f'/api/trips/{trip.trip_id}/accept/')
+        self.client.post(f'/api/trips/{trip.trip_id}/arrived/')
+        self.authenticate(self.passenger_user)
+        pin = self.client.post(f'/api/trips/{trip.trip_id}/reveal-pin/')
+        self.assertEqual(pin.status_code, status.HTTP_200_OK)
+        self.authenticate(self.rider_user)
+        verified = self.client.post(
+            f'/api/trips/{trip.trip_id}/verify-pin/',
+            {'pin': pin.data['data']['verification_pin']},
+            format='json',
+        )
+        self.assertEqual(verified.status_code, status.HTTP_200_OK)
+        started = self.client.post(f'/api/trips/{trip.trip_id}/start/')
+        self.assertEqual(started.status_code, status.HTTP_200_OK)
+
+        self.authenticate(self.passenger_user)
+        cancelled = self.client.post(
+            f'/api/trips/{trip.trip_id}/cancel/',
+            {'reason': 'Changed my mind'},
+            format='json',
+        )
+        self.assertEqual(cancelled.status_code, status.HTTP_400_BAD_REQUEST)
+        trip.refresh_from_db()
+        self.assertEqual(trip.status, 'IN_PROGRESS')
+
+    def test_trip_chat_allows_only_assigned_participants_and_persists_messages(self):
+        trip = self.request_trip()
+        self.authenticate(self.rider_user)
+        accepted = self.client.post(f'/api/trips/{trip.trip_id}/accept/')
+        self.assertEqual(accepted.status_code, status.HTTP_200_OK)
+
+        self.authenticate(self.passenger_user)
+        sent = self.client.post(
+            f'/api/trips/{trip.trip_id}/chat/',
+            {'body': 'I am near the main entrance.'},
+            format='json',
+        )
+        self.assertEqual(sent.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(sent.data['body'], 'I am near the main entrance.')
+        self.assertEqual(sent.data['sender_role'], 'PASSENGER')
+
+        self.authenticate(self.rider_user)
+        received = self.client.get(f'/api/trips/{trip.trip_id}/chat/')
+        self.assertEqual(received.status_code, status.HTTP_200_OK)
+        self.assertTrue(received.data['can_send'])
+        self.assertEqual(len(received.data['messages']), 1)
+
+        self.authenticate(self.other_rider_user)
+        forbidden = self.client.get(f'/api/trips/{trip.trip_id}/chat/')
+        self.assertEqual(forbidden.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_trip_chat_is_read_only_after_trip_completion(self):
+        trip = self.request_trip()
+        self.authenticate(self.rider_user)
+        self.client.post(f'/api/trips/{trip.trip_id}/accept/')
+        trip.refresh_from_db()
+        trip.status = 'COMPLETED'
+        trip.save(update_fields=['status'])
+
+        self.authenticate(self.passenger_user)
+        history = self.client.get(f'/api/trips/{trip.trip_id}/chat/')
+        self.assertEqual(history.status_code, status.HTTP_200_OK)
+        self.assertFalse(history.data['can_send'])
+        blocked = self.client.post(
+            f'/api/trips/{trip.trip_id}/chat/',
+            {'body': 'Can you hear me?'},
+            format='json',
+        )
+        self.assertEqual(blocked.status_code, status.HTTP_400_BAD_REQUEST)
+
     def test_passenger_trip_list_returns_not_found_without_profile(self):
         user = User.objects.create_user(
             username='passenger-without-profile',
@@ -238,6 +311,24 @@ class TripModuleTests(APITestCase):
         }, format='json')
         self.assertIn(response.status_code, (status.HTTP_403_FORBIDDEN, status.HTTP_400_BAD_REQUEST))
 
+    def test_passenger_can_get_server_calculated_fare_range(self):
+        self.authenticate(self.passenger_user)
+        response = self.client.post('/api/trips/fare/estimate/', {
+            'pickup_latitude': '0.313600',
+            'pickup_longitude': '32.581100',
+            'destination_latitude': '0.347600',
+            'destination_longitude': '32.610500',
+        }, format='json')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        data = response.data['data']
+        self.assertEqual(
+            float(data['maximum_fare']) - float(data['minimum_fare']),
+            500.0,
+        )
+        self.assertGreaterEqual(float(data['minimum_fare']), 1500)
+        self.assertEqual(data['currency'], 'UGX')
+
     def test_dashboard_calculates_real_counts(self):
         trip = self.request_trip()
         self.authenticate(self.passenger_user)
@@ -317,6 +408,30 @@ class TripModuleTests(APITestCase):
         self.authenticate(self.rider_user)
         response = self.client.get('/api/trips/rider/available/')
         self.assertTrue(any(item['trip_id'] == trip.trip_id for item in response.data))
+
+    def test_rider_dashboard_calculates_five_percent_zugu_commission(self):
+        trip = self.request_trip()
+        trip.rider = self.rider
+        trip.status = 'COMPLETED'
+        trip.final_fare = '3224'
+        trip.save()
+        payment = TripPayment.objects.get(trip=trip)
+        payment.amount = '3224'
+        payment.status = 'PAID'
+        payment.paid_at = timezone.now()
+        payment.save(update_fields=['amount', 'status', 'paid_at', 'updated_at'])
+
+        self.authenticate(self.rider_user)
+        response = self.client.get('/api/trips/rider/dashboard/')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        data = response.data['data']
+        self.assertEqual(data['total_gross_fare'], '3224')
+        self.assertEqual(data['zugu_commission_rate'], '0.05')
+        self.assertEqual(data['zugu_commission_total'], '161')
+        self.assertEqual(data['rider_net_earnings'], '3063')
+        self.assertEqual(data['today_zugu_commission'], '161')
+        self.assertEqual(data['today_rider_net_earnings'], '3063')
 
     def test_rider_confirms_cash_payment_after_trip_completion(self):
         trip = self.request_trip()
@@ -462,7 +577,7 @@ class TripTrackingWebSocketTests(TransactionTestCase):
 
         async_to_sync(run)()
 
-    def test_passenger_cannot_broadcast_and_invalid_gps_is_rejected(self):
+    def test_passenger_can_broadcast_location_to_rider_and_invalid_gps_is_rejected(self):
         async def run():
             passenger_socket = self.communicator(self.passenger_user)
             connected, _ = await passenger_socket.connect()
@@ -472,14 +587,26 @@ class TripTrackingWebSocketTests(TransactionTestCase):
                 'latitude': 1,
                 'longitude': 32,
             })
-            error = await passenger_socket.receive_json_from(timeout=1)
-            self.assertEqual(error['type'], 'error')
-            self.assertEqual(await self.trip.locations.acount(), 0)
+            passenger_update = await passenger_socket.receive_json_from(timeout=1)
+            self.assertEqual(passenger_update['type'], 'passenger_location')
+            passenger_latitude = await self.trip.locations.filter(
+                source='PASSENGER',
+            ).values_list('latitude', flat=True).afirst()
+            self.assertEqual(str(passenger_latitude), '1.000000')
+
+            rider_socket = self.communicator(self.rider_user)
+            rider_connected, _ = await rider_socket.connect()
+            self.assertTrue(rider_connected)
+            initial_passenger_location = await rider_socket.receive_json_from(timeout=1)
+            self.assertEqual(initial_passenger_location['type'], 'passenger_location')
             await passenger_socket.disconnect()
+            await rider_socket.disconnect()
 
             rider_socket = self.communicator(self.rider_user)
             connected, _ = await rider_socket.connect()
             self.assertTrue(connected)
+            initial_passenger_location = await rider_socket.receive_json_from(timeout=1)
+            self.assertEqual(initial_passenger_location['type'], 'passenger_location')
             await rider_socket.send_json_to({
                 'type': 'location_update',
                 'latitude': 91,
@@ -490,7 +617,8 @@ class TripTrackingWebSocketTests(TransactionTestCase):
             await rider_socket.disconnect()
 
         async_to_sync(run)()
-        self.assertEqual(self.trip.locations.count(), 0)
+        self.assertEqual(self.trip.locations.filter(source='PASSENGER').count(), 1)
+        self.assertEqual(self.trip.locations.filter(source='RIDER').count(), 0)
 
     def test_disconnect_reconnect_and_closed_trip_rejected(self):
         async def run():

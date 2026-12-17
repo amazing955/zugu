@@ -20,14 +20,14 @@ export function SecondaryButton({
       style={({ pressed }) => ({
         minHeight: buttonSizes.height,
         borderRadius: radii.md,
-        backgroundColor: pressed ? "#E1EBFC" : "#EEF4FF",
+        backgroundColor: disabled ? "#A3B1A9" : pressed ? colors.darkBlue : colors.green,
         borderWidth: 1,
-        borderColor: "#DCE8FC",
+        borderColor: disabled ? "#A3B1A9" : colors.green,
         opacity: disabled ? 0.55 : 1,
         transform: [{ scale: pressed && !disabled ? 0.99 : 1 }],
       })}
     >
-      <Text style={{ color: colors.blue, fontFamily: typography.family.extraBold, fontSize: 13 }}>
+      <Text style={{ color: colors.white, fontFamily: typography.family.extraBold, fontSize: 13 }}>
         {title}
       </Text>
     </Pressable>

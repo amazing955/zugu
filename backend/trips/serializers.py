@@ -54,6 +54,7 @@ class TripSerializer(serializers.ModelSerializer):
     motorcycle_make = serializers.CharField(source='motorcycle.make', read_only=True)
     motorcycle_model = serializers.CharField(source='motorcycle.model', read_only=True)
     rider_phone = serializers.CharField(source='rider.user.phone_number', read_only=True)
+    passenger_phone = serializers.SerializerMethodField()
     payment_status = serializers.SerializerMethodField()
     rating_score = serializers.SerializerMethodField()
     rider_rating_average = serializers.SerializerMethodField()
@@ -72,7 +73,7 @@ class TripSerializer(serializers.ModelSerializer):
             'estimated_duration_minutes', 'actual_duration_minutes',
             'estimated_fare', 'final_fare', 'currency', 'passenger_notes',
             'ride_category', 'payment_method', 'payment_status', 'scheduled_for',
-            'promo_code', 'discount_amount', 'rider_phone', 'rating_score',
+            'promo_code', 'discount_amount', 'rider_phone', 'passenger_phone', 'rating_score',
             'rider_rating_average', 'rider_rating_count', 'rider_pickup_distance_km',
             'requested_at', 'accepted_at', 'arrived_at', 'started_at',
             'completed_at', 'cancelled_at', 'cancellation_reason',
@@ -88,6 +89,16 @@ class TripSerializer(serializers.ModelSerializer):
             return None
         user = obj.rider.user
         return user.get_full_name() or user.username
+
+    def get_passenger_phone(self, obj):
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        if (
+            user and getattr(user, 'role', None) == 'RIDER'
+            and obj.rider_id and obj.rider.user_id == user.pk
+        ):
+            return obj.passenger.user.phone_number
+        return None
 
     def get_payment_status(self, obj):
         payment = getattr(obj, 'payment', None)
@@ -121,8 +132,8 @@ class TripSerializer(serializers.ModelSerializer):
 class TripLocationSerializer(serializers.ModelSerializer):
     class Meta:
         model = TripLocation
-        fields = ['id', 'latitude', 'longitude', 'accuracy', 'speed', 'recorded_at', 'created_at']
-        read_only_fields = ['id', 'created_at']
+        fields = ['id', 'source', 'latitude', 'longitude', 'accuracy', 'speed', 'recorded_at', 'created_at']
+        read_only_fields = ['id', 'source', 'created_at']
 
     def validate_latitude(self, value):
         if value < Decimal('-90') or value > Decimal('90'):

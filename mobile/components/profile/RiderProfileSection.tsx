@@ -398,9 +398,26 @@ export function RiderProfileSection() {
               <Info label="Account status" value={profile.data.account_status.replace("_", " ")} />
               <Info label="Phone" value={profile.data.phone_number || "Not provided"} />
             </View>
-            <View className="mt-4 gap-2">
-              <SecondaryButton title="Edit rider details" onPress={startProfileEdit} />
-              <SecondaryButton title="Update rider photo" onPress={() => void chooseProfilePhoto()} disabled={busy} />
+            <View style={{ gap: 10, marginTop: 16 }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Edit rider details"
+                onPress={startProfileEdit}
+                disabled={busy}
+                style={{ minHeight: 50, width: "100%", alignItems: "center", justifyContent: "center", borderRadius: 999, backgroundColor: "#078447", borderWidth: 1, borderColor: "#078447", elevation: 3, opacity: busy ? 0.7 : 1 }}
+              >
+                <Text style={{ color: colors.white, fontFamily: typography.family.extraBold, fontSize: 13 }}>Edit rider details</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Update rider photo"
+                accessibilityState={{ disabled: busy, busy }}
+                onPress={() => void chooseProfilePhoto()}
+                disabled={busy}
+                style={{ minHeight: 50, width: "100%", alignItems: "center", justifyContent: "center", borderRadius: 999, backgroundColor: "#078447", borderWidth: 1, borderColor: "#078447", elevation: 3, opacity: busy ? 0.7 : 1 }}
+              >
+                <Text style={{ color: colors.white, fontFamily: typography.family.extraBold, fontSize: 13 }}>{busy ? "Please wait..." : "Update rider photo"}</Text>
+              </Pressable>
             </View>
             {editingProfile ? (
               <View style={styles.form}>
@@ -469,9 +486,30 @@ export function RiderProfileSection() {
               <TextInputField label="Year" value={motorcycleFields.year?.toString() ?? ""} onChangeText={(year) => setMotorcycleFields({ ...motorcycleFields, year: year ? Number(year) : undefined })} keyboardType="number-pad" />
               <ChoiceRow values={OWNERSHIP_TYPES} selected={motorcycleFields.ownership_type} onSelect={(ownership_type) => setMotorcycleFields({ ...motorcycleFields, ownership_type })} />
               {!editingMotorcycleId ? (
-                <SecondaryButton title={motorcyclePhoto ? `Photo selected: ${motorcyclePhoto.name}` : "Choose motorcycle photo (optional)"} onPress={() => void chooseMotorcyclePhoto(setMotorcyclePhoto, setError)} />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Choose motorcycle photo"
+                  onPress={() => void chooseMotorcyclePhoto(setMotorcyclePhoto, setError)}
+                  disabled={busy}
+                  style={{ minHeight: 50, width: "100%", alignItems: "center", justifyContent: "center", borderRadius: 999, backgroundColor: "#078447", borderWidth: 1, borderColor: "#078447", elevation: 3, opacity: busy ? 0.7 : 1 }}
+                >
+                  <Text style={{ color: colors.white, fontFamily: typography.family.extraBold, fontSize: 13 }}>
+                    {motorcyclePhoto ? `Photo selected: ${motorcyclePhoto.name}` : "Choose motorcycle photo (optional)"}
+                  </Text>
+                </Pressable>
               ) : null}
-              <PrimaryButton title={editingMotorcycleId ? "Save motorcycle" : "Add motorcycle"} onPress={() => void saveMotorcycle()} loading={busy} />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={editingMotorcycleId ? "Save motorcycle" : "Add motorcycle"}
+                accessibilityState={{ disabled: busy, busy }}
+                onPress={() => void saveMotorcycle()}
+                disabled={busy}
+                style={{ minHeight: 50, width: "100%", alignItems: "center", justifyContent: "center", borderRadius: 999, backgroundColor: "#078447", borderWidth: 1, borderColor: "#078447", elevation: 3, opacity: busy ? 0.7 : 1 }}
+              >
+                <Text style={{ color: colors.white, fontFamily: typography.family.extraBold, fontSize: 13 }}>
+                  {busy ? "Please wait..." : editingMotorcycleId ? "Save motorcycle" : "Add motorcycle"}
+                </Text>
+              </Pressable>
               {editingMotorcycleId ? <SecondaryButton title="Cancel edit" onPress={clearMotorcycleForm} disabled={busy} /> : null}
             </View>
           </AppCard>
@@ -498,8 +536,51 @@ export function RiderProfileSection() {
               <Text style={styles.subheading}>Upload a verification document</Text>
               <ChoiceRow values={DOCUMENT_TYPES} selected={documentType} onSelect={setDocumentType} />
               <TextInputField label="Document number (optional)" value={documentNumber} onChangeText={setDocumentNumber} autoCapitalize="characters" />
-              <SecondaryButton title={documentFile ? `Selected: ${documentFile.name}` : "Choose document"} onPress={() => void chooseDocument()} />
-              <PrimaryButton title="Upload document" onPress={() => void uploadDocument()} loading={busy} disabled={!documentFile} />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Choose document"
+                onPress={() => void chooseDocument()}
+                disabled={busy}
+                style={{
+                  minHeight: 50,
+                  width: "100%",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  borderRadius: 999,
+                  backgroundColor: "#078447",
+                  borderWidth: 1,
+                  borderColor: "#078447",
+                  elevation: 3,
+                  opacity: busy ? 0.7 : 1,
+                }}
+              >
+                <Text style={{ color: colors.white, fontFamily: typography.family.extraBold, fontSize: 13 }}>
+                  {documentFile ? `Selected: ${documentFile.name}` : "Choose document"}
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Upload document"
+                accessibilityState={{ disabled: busy || !documentFile, busy }}
+                onPress={() => void uploadDocument()}
+                disabled={busy || !documentFile}
+                style={{
+                  minHeight: 50,
+                  width: "100%",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  borderRadius: 999,
+                  backgroundColor: "#078447",
+                  borderWidth: 1,
+                  borderColor: "#078447",
+                  elevation: 3,
+                  opacity: busy || !documentFile ? 0.7 : 1,
+                }}
+              >
+                <Text style={{ color: colors.white, fontFamily: typography.family.extraBold, fontSize: 13 }}>
+                  {busy ? "Uploading..." : "Upload document"}
+                </Text>
+              </Pressable>
             </View>
             <Text style={styles.muted}>National ID, driving permit, and motorcycle logbook are required before the backend accepts a review submission.</Text>
             {profile.data.status !== "VERIFIED" && profile.data.account_status === "ACTIVE" ? (
@@ -564,7 +645,15 @@ function Info({ label, value }: { label: string; value: string }) {
 }
 
 function SmallAction({ label, onPress }: { label: string; onPress: () => void }) {
-  return <Pressable onPress={onPress} className="rounded-lg bg-white px-3 py-2"><Text style={styles.link}>{label}</Text></Pressable>;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={{ backgroundColor: colors.green, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 }}
+    >
+      <Text style={{ color: colors.white, fontFamily: typography.family.bold, fontSize: 11 }}>{label}</Text>
+    </Pressable>
+  );
 }
 
 function isDate(value: string) {

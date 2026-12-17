@@ -42,6 +42,7 @@ export interface Trip {
   promo_code: string;
   discount_amount: string;
   rider_phone: string | null;
+  passenger_phone: string | null;
   rating_score: number | null;
   rider_rating_average: number | null;
   rider_rating_count: number;
@@ -104,6 +105,26 @@ export function tripStatusLabel(status: TripStatus) {
     EXPIRED: "Expired",
   };
   return labels[status];
+}
+
+export interface FareEstimateRequest {
+  pickup_latitude: number;
+  pickup_longitude: number;
+  destination_latitude: number;
+  destination_longitude: number;
+}
+
+export interface FareEstimate {
+  calculated_fare: string;
+  minimum_fare: string;
+  maximum_fare: string;
+  estimated_distance_km: string;
+  currency: string;
+}
+
+export async function getFareEstimate(fields: FareEstimateRequest) {
+  const response = await apiClient.post<ApiEnvelope<FareEstimate>>("/trips/fare/estimate/", fields);
+  return response.data.data!;
 }
 
 export async function requestTrip(fields: TripRequest) {
@@ -225,6 +246,13 @@ export interface RiderTripDashboard {
   total_recorded_fare: string;
   today_recorded_fare: string;
   paid_trip_count: number;
+  zugu_commission_rate: string;
+  total_gross_fare: string;
+  zugu_commission_total: string;
+  rider_net_earnings: string;
+  today_gross_fare: string;
+  today_zugu_commission: string;
+  today_rider_net_earnings: string;
 }
 
 export async function getRiderTripDashboard() {
@@ -239,4 +267,35 @@ export async function declineTrip(tripId: string, reason = "") {
     { reason },
   );
   return response.data.data!;
+}
+
+
+export interface TripChatMessage {
+  id: number;
+  body: string;
+  sender_id: number;
+  sender_name: string;
+  sender_role: 'PASSENGER' | 'RIDER' | 'ADMIN';
+  created_at: string;
+  read_at: string | null;
+}
+
+export interface TripChatResponse {
+  messages: TripChatMessage[];
+  can_send: boolean;
+}
+
+export async function getTripChat(tripId: string) {
+  const response = await apiClient.get<TripChatResponse>(
+    `/trips/${encodeURIComponent(tripId)}/chat/`,
+  );
+  return response.data;
+}
+
+export async function sendTripMessage(tripId: string, body: string) {
+  const response = await apiClient.post<TripChatMessage>(
+    `/trips/${encodeURIComponent(tripId)}/chat/`,
+    { body },
+  );
+  return response.data;
 }

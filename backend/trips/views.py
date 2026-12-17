@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 from django.conf import settings
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 import logging
 
 from django.core.exceptions import ObjectDoesNotExist
@@ -73,6 +73,49 @@ def participant_can_view(request, trip):
         (passenger and trip.passenger_id == passenger.id)
         or (rider and trip.rider_id == rider.id)
     )
+
+
+class FareEstimateInputSerializer(serializers.Serializer):
+    pickup_latitude = serializers.DecimalField(
+        max_digits=10, decimal_places=7,
+        min_value=Decimal('-90'), max_value=Decimal('90'),
+    )
+    pickup_longitude = serializers.DecimalField(
+        max_digits=10, decimal_places=7,
+        min_value=Decimal('-180'), max_value=Decimal('180'),
+    )
+    destination_latitude = serializers.DecimalField(
+        max_digits=10, decimal_places=7,
+        min_value=Decimal('-90'), max_value=Decimal('90'),
+    )
+    destination_longitude = serializers.DecimalField(
+        max_digits=10, decimal_places=7,
+        min_value=Decimal('-180'), max_value=Decimal('180'),
+    )
+
+
+class FareEstimateView(APIView):
+    permission_classes = [IsTripPassenger]
+
+    def post(self, request):
+        serializer = FareEstimateInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        fare, distance = calculate_estimated_fare(
+            data['pickup_latitude'], data['pickup_longitude'],
+            data['destination_latitude'], data['destination_longitude'],
+        )
+        return Response({
+            'success': True,
+            'message': 'Estimated ride fare calculated.',
+            'data': {
+                'calculated_fare': str(fare),
+                'minimum_fare': str(fare),
+                'maximum_fare': str(fare + Decimal('500')),
+                'estimated_distance_km': str(distance),
+                'currency': 'UGX',
+            },
+        })
 
 
 class TripRequestView(generics.CreateAPIView):
@@ -179,26 +222,31 @@ class TripCancelView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, trip_id):
-        trip = get_trip(trip_id)
-        reason = request.data.get('reason', '').strip()
-        passenger = getattr(request.user, 'passenger_profile', None)
-        rider = getattr(request.user, 'rider_profile', None)
-        if passenger and trip.passenger_id == passenger.id:
-            authorized = True
-        elif rider and trip.rider_id == rider.id:
-            authorized = True
-        elif request.user.is_staff or request.user.is_superuser:
-            authorized = True
-        else:
-            authorized = False
-        if not authorized:
-            return Response({'success': False, 'message': 'You are not authorized to cancel this trip.'}, status=403)
+        reason = str(request.data.get('reason', '')).strip()
         if not reason:
             return Response({'success': False, 'message': 'A cancellation reason is required.'}, status=400)
-        if trip.status in ('COMPLETED', 'CANCELLED', 'EXPIRED'):
-            return Response({'success': False, 'message': 'This trip cannot be cancelled.'}, status=400)
+
+        passenger = getattr(request.user, 'passenger_profile', None)
+        rider = getattr(request.user, 'rider_profile', None)
+
         with transaction.atomic():
-            trip = Trip.objects.select_for_update().get(pk=trip.pk)
+            trip = Trip.objects.select_for_update().filter(trip_id=trip_id).first()
+            if not trip:
+                raise Http404
+            is_passenger = bool(passenger and trip.passenger_id == passenger.id)
+            is_rider = bool(rider and trip.rider_id == rider.id)
+            is_admin = request.user.is_staff or request.user.is_superuser
+            if not (is_passenger or is_rider or is_admin):
+                return Response({'success': False, 'message': 'You are not authorized to cancel this trip.'}, status=403)
+
+            if is_passenger and trip.status == 'IN_PROGRESS':
+                return Response({
+                    'success': False,
+                    'message': 'This trip has already started. Passengers can no longer cancel it.',
+                }, status=400)
+            if trip.status in ('COMPLETED', 'CANCELLED', 'EXPIRED'):
+                return Response({'success': False, 'message': 'This trip cannot be cancelled.'}, status=400)
+
             try:
                 change_status(trip, 'CANCELLED', request.user, reason)
             except ValueError as exc:
@@ -207,6 +255,7 @@ class TripCancelView(APIView):
             trip.cancellation_reason = reason
             trip.cancelled_at = timezone.now()
             trip.save(update_fields=['cancelled_by', 'cancellation_reason', 'cancelled_at', 'updated_at'])
+
         return Response({'success': True, 'message': 'Trip cancelled.', 'data': TripSerializer(trip).data})
 
 
@@ -376,9 +425,12 @@ class TripArrivedView(APIView):
 class TripStartView(APIView):
     permission_classes = [IsTripRider]
 
+    @transaction.atomic
     def post(self, request, trip_id):
         rider = get_rider(request)
-        trip = get_trip(trip_id)
+        trip = Trip.objects.select_for_update().filter(trip_id=trip_id).first()
+        if not trip:
+            raise Http404
         if trip.rider_id != rider.id:
             return Response({'success': False, 'message': 'You are not assigned to this trip.'}, status=403)
         if trip.status != 'ARRIVED':
@@ -448,7 +500,7 @@ class TripLocationView(APIView):
             )
         except ValueError as exc:
             return Response({'success': False, 'message': str(exc)}, status=400)
-        latest = trip.locations.order_by('-created_at').first()
+        latest = trip.locations.filter(source='RIDER').order_by('-created_at').first()
         if not is_location_update_allowed(trip, latest):
             return Response({'success': False, 'message': 'Location updates must be at least 3 seconds apart.'}, status=429)
         location = TripLocation.objects.create(trip=trip, **data)
@@ -535,6 +587,24 @@ class PassengerTripDashboardView(APIView):
         })
 
 
+# ZUGU retains 5% of each successfully paid rider fare.
+ZUGU_COMMISSION_RATE = Decimal('0.05')
+UGX_AMOUNT_PRECISION = Decimal('1')
+
+
+def _rider_payment_totals(payments):
+    gross = payments.aggregate(total=Sum('amount'))['total'] or Decimal('0')
+    commission = (gross * ZUGU_COMMISSION_RATE).quantize(
+        UGX_AMOUNT_PRECISION,
+        rounding=ROUND_HALF_UP,
+    )
+    return {
+        'gross': gross,
+        'commission': commission,
+        'net': gross - commission,
+    }
+
+
 class RiderTripDashboardView(APIView):
     permission_classes = [IsTripRider]
 
@@ -544,6 +614,8 @@ class RiderTripDashboardView(APIView):
         active = trips.filter(status__in=ACTIVE_STATUSES)
         paid_payments = TripPayment.objects.filter(trip__rider=rider, status='PAID')
         today_payments = paid_payments.filter(paid_at__date=timezone.localdate())
+        totals = _rider_payment_totals(paid_payments)
+        today_totals = _rider_payment_totals(today_payments)
         return Response({
             'success': True,
             'message': 'Rider trip dashboard retrieved.',
@@ -555,9 +627,18 @@ class RiderTripDashboardView(APIView):
                 'available_trip_requests': Trip.objects.filter(status='REQUESTED', rider__isnull=True).count(),
                 'recent_history': TripSerializer(trips.order_by('-requested_at')[:10], many=True).data,
                 'total_distance_travelled': trips.filter(status='COMPLETED').aggregate(total=Sum('actual_distance_km'))['total'] or Decimal('0'),
-                'total_recorded_fare': paid_payments.aggregate(total=Sum('amount'))['total'] or Decimal('0'),
-                'today_recorded_fare': today_payments.aggregate(total=Sum('amount'))['total'] or Decimal('0'),
+                # Keep existing gross-fare fields for older app versions.
+                'total_recorded_fare': totals['gross'],
+                'today_recorded_fare': today_totals['gross'],
                 'paid_trip_count': paid_payments.count(),
+                # Earnings are based only on payments the rider has confirmed as paid.
+                'zugu_commission_rate': str(ZUGU_COMMISSION_RATE),
+                'total_gross_fare': str(totals['gross']),
+                'zugu_commission_total': str(totals['commission']),
+                'rider_net_earnings': str(totals['net']),
+                'today_gross_fare': str(today_totals['gross']),
+                'today_zugu_commission': str(today_totals['commission']),
+                'today_rider_net_earnings': str(today_totals['net']),
             },
         })
 

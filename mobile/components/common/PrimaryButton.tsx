@@ -8,9 +8,10 @@ interface ButtonProps {
   disabled?: boolean;
   loading?: boolean;
   icon?: ReactNode;
+  keepGreenWhenDisabled?: boolean;
 }
 
-export function PrimaryButton({ title, onPress, disabled, loading, icon }: ButtonProps) {
+export function PrimaryButton({ title, onPress, disabled, loading, icon, keepGreenWhenDisabled = false }: ButtonProps) {
   const inactive = disabled || loading;
   return (
     <Pressable
@@ -22,10 +23,11 @@ export function PrimaryButton({ title, onPress, disabled, loading, icon }: Butto
       style={({ pressed }) => ({
         minHeight: buttonSizes.height,
         borderRadius: radii.pill,
-        backgroundColor: inactive ? "#A3B1A9" : colors.green,
         opacity: pressed && !inactive ? 0.9 : 1,
         transform: [{ scale: pressed && !inactive ? 0.985 : 1 }],
         ...shadows.button,
+        // The passenger Request ride action must remain visibly green.
+        backgroundColor: keepGreenWhenDisabled ? "#078447" : inactive ? "#A3B1A9" : colors.green,
       })}
     >
       {loading ? <ActivityIndicator color={colors.white} /> : icon}

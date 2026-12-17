@@ -1,7 +1,8 @@
 import json
 import logging
+import re
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode, urlparse
+from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
 from django.conf import settings
@@ -16,36 +17,61 @@ class SMSProviderUnavailable(Exception):
 
 
 def send_sms(phone_number, message):
-    api_key = getattr(settings, 'AFRICASTALKING_API_KEY', '')
-    if not api_key:
-        raise SMSProviderUnavailable('Africa’s Talking API key is not configured.')
+    """
+    Send one transactional SMS through the EgoSMS/Pahappa Comms JSON API.
 
-    endpoint = getattr(settings, 'AFRICASTALKING_SMS_URL', '')
+    Credentials are read only from Django settings, which are populated from
+    environment variables. Never log credentials or message contents.
+    """
+    username = getattr(settings, 'EGOSMS_API_USERNAME', '')
+    password = getattr(settings, 'EGOSMS_API_PASSWORD', '')
+    if not username or not password:
+        raise SMSProviderUnavailable('EgoSMS API credentials are not configured.')
+
+    endpoint = getattr(
+        settings,
+        'EGOSMS_API_URL',
+        'https://comms.egosms.co/api/v1/json/',
+    )
     parsed_endpoint = urlparse(endpoint)
-    allowed_hosts = {'api.sandbox.africastalking.com', 'api.africastalking.com'}
     if (
         parsed_endpoint.scheme != 'https'
-        or parsed_endpoint.hostname not in allowed_hosts
-        or parsed_endpoint.path != '/version1/messaging'
+        or parsed_endpoint.hostname != 'comms.egosms.co'
+        or parsed_endpoint.path.rstrip('/') != '/api/v1/json'
+        or parsed_endpoint.query
+        or parsed_endpoint.fragment
     ):
-        raise ImproperlyConfigured('AFRICASTALKING_SMS_URL must be a supported HTTPS messaging endpoint.')
+        raise ImproperlyConfigured(
+            'EGOSMS_API_URL must be the official HTTPS EgoSMS JSON API endpoint.'
+        )
+
+    recipient = str(phone_number).strip().lstrip('+')
+    if not re.fullmatch(r'[0-9]{10,15}', recipient):
+        raise ValueError('EgoSMS recipient must be an international phone number.')
+
+    sender_id = getattr(settings, 'EGOSMS_SENDER_ID', '').strip() or 'EgoSMS'
+    if len(sender_id) > 11:
+        raise ImproperlyConfigured('EGOSMS_SENDER_ID must not exceed 11 characters.')
 
     payload = {
-        'username': getattr(settings, 'AFRICASTALKING_USERNAME', 'sandbox'),
-        'to': phone_number,
-        'message': message,
+        'method': 'SendSms',
+        'userdata': {
+            'username': username,
+            'password': password,
+        },
+        'msgdata': [{
+            'number': recipient,
+            'message': str(message),
+            'senderid': sender_id,
+            'priority': 1,
+        }],
     }
-    sender_id = getattr(settings, 'AFRICASTALKING_SENDER_ID', '')
-    if sender_id:
-        payload['from'] = sender_id
-
     request = Request(
         endpoint,
-        data=urlencode(payload).encode('utf-8'),
+        data=json.dumps(payload).encode('utf-8'),
         headers={
             'Accept': 'application/json',
-            'Content-Type': 'application/x-www-form-urlencoded',
-            'apiKey': api_key,
+            'Content-Type': 'application/json',
         },
         method='POST',
     )
@@ -54,23 +80,18 @@ def send_sms(phone_number, message):
         with urlopen(request, timeout=10) as response:
             response_data = json.loads(response.read(1024 * 1024).decode('utf-8'))
     except (HTTPError, URLError, TimeoutError, OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        logger.warning('Africa’s Talking SMS request failed (%s).', type(exc).__name__)
-        raise SMSProviderUnavailable('Africa’s Talking could not accept the SMS request.') from exc
+        logger.warning('EgoSMS request failed (%s).', type(exc).__name__)
+        raise SMSProviderUnavailable('EgoSMS could not accept the SMS request.') from exc
 
-    recipients = (
-        response_data.get('SMSMessageData', {}).get('Recipients', [])
-        if isinstance(response_data, dict)
-        else []
-    )
-    if (
-        not isinstance(recipients, list)
-        or not recipients
-        or not isinstance(recipients[0], dict)
-        or str(recipients[0].get('statusCode')) != '101'
-    ):
-        logger.warning('Africa’s Talking did not accept the SMS request.')
-        raise SMSProviderUnavailable('Africa’s Talking did not accept the SMS request.')
+    if not isinstance(response_data, dict) or str(response_data.get('Status', '')).lower() != 'ok':
+        provider_message = (
+            str(response_data.get('Message', 'Unknown provider response'))[:120]
+            if isinstance(response_data, dict)
+            else 'Invalid provider response'
+        )
+        logger.warning('EgoSMS rejected SMS submission: %s', provider_message)
+        raise SMSProviderUnavailable('EgoSMS did not accept the SMS request.')
 
     return {
-        'provider_reference': str(recipients[0].get('messageId', ''))[:255],
+        'provider_reference': str(response_data.get('MsgFollowUpUniqueCode', ''))[:255],
     }

@@ -37,7 +37,7 @@ from .services import submit_for_verification, approve_rider, reject_rider
 
 class RiderApplicationRegistrationView(APIView):
     permission_classes = [AllowAny]
-    parser_classes = [MultiPartParser, FormParser]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     @transaction.atomic
     def post(self, request):

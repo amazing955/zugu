@@ -9,6 +9,7 @@ import { PrimaryButton } from "../common/PrimaryButton";
 import { ApiError } from "../../services/api/client";
 import {
   getPassengerTrips,
+  getFareEstimate,
   isActiveTrip,
   requestTrip,
   tripQueryKeys,
@@ -66,7 +67,6 @@ export function PassengerBookingCard() {
   const [formError, setFormError] = useState<string | null>(null);
   const [recentRequest, setRecentRequest] = useState<Trip | null>(null);
   const [locating, setLocating] = useState(false);
-  const [scheduledPickup, setScheduledPickup] = useState("");
   const [resolvingPlaces, setResolvingPlaces] = useState(false);
   const [pickupSuggestions, setPickupSuggestions] = useState<PlaceResult[]>([]);
   const [destinationSuggestions, setDestinationSuggestions] = useState<PlaceResult[]>([]);
@@ -122,6 +122,35 @@ export function PassengerBookingCard() {
       query.state.data?.some((trip) => isActiveTrip(trip.status)) ? 15_000 : false,
   });
   const activeTrip = tripsQuery.data?.find((trip) => isActiveTrip(trip.status)) ?? null;
+  const selectedPickupPoint = toMapPoint(pickup);
+  const selectedDestinationPoint = toMapPoint(destination);
+  const fareEstimateQuery = useQuery({
+    queryKey: [
+      "trips",
+      "fare-estimate",
+      selectedPickupPoint?.latitude,
+      selectedPickupPoint?.longitude,
+      selectedDestinationPoint?.latitude,
+      selectedDestinationPoint?.longitude,
+    ],
+    queryFn: () => {
+      if (!selectedPickupPoint || !selectedDestinationPoint) {
+        throw new Error("Choose both pickup and destination points.");
+      }
+      return getFareEstimate({
+        pickup_latitude: selectedPickupPoint.latitude,
+        pickup_longitude: selectedPickupPoint.longitude,
+        destination_latitude: selectedDestinationPoint.latitude,
+        destination_longitude: selectedDestinationPoint.longitude,
+      });
+    },
+    enabled: Boolean(selectedPickupPoint && selectedDestinationPoint) && !activeTrip,
+    staleTime: 30_000,
+  });
+  const latestRecentRequest = recentRequest
+    ? tripsQuery.data?.find((trip) => trip.trip_id === recentRequest.trip_id) ?? recentRequest
+    : null;
+  const showRecentRequest = Boolean(latestRecentRequest && isActiveTrip(latestRecentRequest.status));
   const passengerProfileMissing =
     tripsQuery.error instanceof ApiError &&
     tripsQuery.error.status === 404 &&
@@ -259,16 +288,7 @@ export function PassengerBookingCard() {
         longitude: coordinateText(destinationPoint.longitude),
       }));
 
-      let scheduledFor: string | null = null;
-      if (scheduledPickup.trim()) {
-        const scheduledDate = new Date(scheduledPickup.trim().replace(" ", "T"));
-        if (!Number.isFinite(scheduledDate.getTime()) || scheduledDate <= new Date()) {
-          setFormError("Enter a valid future pickup date and time.");
-          return;
-        }
-        scheduledFor = scheduledDate.toISOString();
-      }
-
+      const scheduledFor: string | null = null;
       const request: TripRequest = {
         pickup_location: pickup.label.trim(),
         pickup_latitude: pickupPoint.latitude,
@@ -350,8 +370,8 @@ export function PassengerBookingCard() {
         <ScrollView
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
-          style={{ flexShrink: 1 }}
-          contentContainerStyle={{ gap: spacing.sm, paddingBottom: spacing.sm }}
+          style={{ flex: 1, minHeight: 0 }}
+          contentContainerStyle={{ gap: 6, paddingBottom: spacing.sm }}
         >
           {tripsQuery.isLoading ? (
             <Text style={styles.subtleNotice}>Checking your rides...</Text>
@@ -390,10 +410,27 @@ export function PassengerBookingCard() {
                 {activeTrip.status !== "REQUESTED" ? (
                   <TripLiveMap trip={activeTrip} mode="follow" />
                 ) : null}
-                <PrimaryButton
-                  title="View ride details"
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="View ride details"
                   onPress={() => router.push("/(passenger)/trips")}
-                />
+                  style={({ pressed }) => ({
+                    minHeight: 50,
+                    width: "100%",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    borderRadius: radii.pill,
+                    backgroundColor: "#078447",
+                    borderWidth: 1,
+                    borderColor: "#078447",
+                    elevation: 3,
+                    opacity: pressed ? 0.88 : 1,
+                  })}
+                >
+                  <Text style={{ color: colors.white, fontFamily: typography.family.extraBold, fontSize: 13 }}>
+                    View ride details
+                  </Text>
+                </Pressable>
               </TripCard>
             </View>
           ) : null}
@@ -432,25 +469,40 @@ export function PassengerBookingCard() {
                 onSelectSuggestion={(place) => selectSuggestion("destination", place)}
               />
 
-              <View style={{ gap: 6 }}>
-                <Text style={styles.locationLabel}>SCHEDULE PICKUP (OPTIONAL)</Text>
-                <TextInput
-                  value={scheduledPickup}
-                  onChangeText={setScheduledPickup}
-                  placeholder="Leave blank for a ride now"
-                  placeholderTextColor={colors.muted}
-                  autoCapitalize="none"
-                  style={styles.scheduleInput}
-                />
-              </View>
-              <View style={styles.paymentChoice}>
-                <AppIcon name="rides" color={colors.green} size={18} />
-                <View className="flex-1">
-                  <Text style={styles.paymentTitle}>Cash payment</Text>
-                  <Text style={styles.paymentSubtitle}>Pay your rider in cash at the end of the trip.</Text>
+              {selectedPickupPoint && selectedDestinationPoint ? (
+                <View
+                  accessibilityLiveRegion="polite"
+                  style={{
+                    borderRadius: 14,
+                    paddingHorizontal: 13,
+                    paddingVertical: 11,
+                    backgroundColor: colors.greenLight,
+                    borderWidth: 1,
+                    borderColor: colors.green + "30",
+                    gap: 3,
+                  }}
+                >
+                  <Text style={{ color: colors.muted, fontFamily: typography.family.semiBold, fontSize: 10 }}>
+                    ESTIMATED RIDE PRICE
+                  </Text>
+                  {fareEstimateQuery.isFetching ? (
+                    <Text style={{ color: colors.green, fontFamily: typography.family.bold, fontSize: 14 }}>
+                      Calculating fare...
+                    </Text>
+                  ) : fareEstimateQuery.data ? (
+                    <Text style={{ color: colors.green, fontFamily: typography.family.extraBold, fontSize: 20 }}>
+                      UGX {Number(fareEstimateQuery.data.minimum_fare).toLocaleString()} - {Number(fareEstimateQuery.data.maximum_fare).toLocaleString()}
+                    </Text>
+                  ) : (
+                    <Text style={{ color: colors.muted, fontFamily: typography.family.medium, fontSize: 12 }}>
+                      {fareEstimateQuery.isError ? "Could not calculate the fare. Please try again." : "Calculating your ride price..."}
+                    </Text>
+                  )}
+                  <Text style={{ color: colors.muted, fontFamily: typography.family.medium, fontSize: 9 }}>
+                    Estimated price range. Final fare may vary.
+                  </Text>
                 </View>
-                <AppIcon name="shield" color={colors.green} size={18} />
-              </View>
+              ) : null}
 
               {locationError ? <Text style={styles.errorText}>{locationError}</Text> : null}
               {formError ? <Text style={styles.errorText}>{formError}</Text> : null}
@@ -461,25 +513,51 @@ export function PassengerBookingCard() {
             </>
           ) : null}
 
-          {recentRequest && !activeTrip ? (
-            <View style={{ gap: spacing.sm }}>
-              <Text style={styles.sectionTitle}>Ride request created</Text>
-              <TripCard trip={recentRequest}>
-                <PrimaryButton
-                  title="Open ride details"
-                  onPress={() => router.push("/(passenger)/trips")}
-                />
-              </TripCard>
+          {showRecentRequest && latestRecentRequest && !activeTrip ? (
+            <View style={styles.requestNotice}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={styles.requestNoticeTitle}>Ride request sent</Text>
+                <Text style={styles.requestNoticeText}>
+                  {latestRecentRequest.trip_id} · {latestRecentRequest.status === "REQUESTED" ? "Finding a rider" : "Your ride is being arranged"}
+                </Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => router.push("/(passenger)/trips")}
+                style={styles.requestNoticeAction}
+              >
+                <Text style={styles.requestNoticeActionText}>Details</Text>
+              </Pressable>
             </View>
           ) : null}
         </ScrollView>
         {!activeTrip ? (
-          <PrimaryButton
-            title={resolvingPlaces ? "Finding locations..." : "Request ride"}
-            onPress={submitBooking}
-            loading={booking.isPending}
-            disabled={isBookingDisabled}
-          />
+          <View style={styles.requestRideFooter}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Request ride"
+              accessibilityState={{ disabled: isBookingDisabled, busy: booking.isPending || resolvingPlaces }}
+              disabled={isBookingDisabled}
+              onPress={() => void submitBooking()}
+              style={({ pressed }) => ({
+                minHeight: 54,
+                width: "100%",
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "center",
+                borderRadius: radii.pill,
+                backgroundColor: "#078447",
+                borderWidth: 1,
+                borderColor: "#078447",
+                elevation: 4,
+                opacity: pressed && !isBookingDisabled ? 0.9 : 1,
+              })}
+            >
+              <Text style={{ color: colors.white, fontFamily: typography.family.extraBold, fontSize: 14 }}>
+                {booking.isPending || resolvingPlaces ? "Finding locations..." : "Request ride"}
+              </Text>
+            </Pressable>
+          </View>
         ) : null}
       </View>
     </View>
@@ -530,7 +608,7 @@ function LocationInputRow({
           borderBottomRightRadius: suggestions.length || searching ? 0 : 17,
           backgroundColor: colors.white,
           paddingHorizontal: spacing.md,
-          minHeight: 72,
+          minHeight: 62,
         }}
       >
       <Pressable
@@ -656,14 +734,15 @@ const styles = {
     left: 0,
     right: 0,
     bottom: 0,
-    maxHeight: Platform.OS === "web" ? "80%" as const : "84%" as const,
+    height: Platform.OS === "web" ? "60%" as const : "64%" as const,
+    maxHeight: Platform.OS === "web" ? "60%" as const : "64%" as const,
     borderTopLeftRadius: 30,
     borderTopRightRadius: 30,
     backgroundColor: colors.white,
-    paddingTop: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.md,
-    gap: spacing.md,
+    paddingTop: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingBottom: 72,
+    gap: spacing.sm,
     borderTopWidth: 1,
     borderColor: "#E9EEF5",
     shadowColor: colors.ink,
@@ -672,8 +751,18 @@ const styles = {
     shadowRadius: 20,
     elevation: 10,
   },
-  sheetTitle: { color: colors.ink, fontFamily: typography.family.extraBold, fontSize: 19, letterSpacing: -0.3 },
-  sheetSubtitle: { color: colors.muted, fontFamily: typography.family.medium, fontSize: 11, lineHeight: 16 },
+  requestRideFooter: {
+    position: "absolute" as const,
+    left: spacing.md,
+    right: spacing.md,
+    bottom: spacing.sm,
+    zIndex: 100,
+    elevation: 20,
+    backgroundColor: colors.white,
+    paddingTop: spacing.xs,
+  },
+  sheetTitle: { color: colors.ink, fontFamily: typography.family.extraBold, fontSize: 17, letterSpacing: -0.3 },
+  sheetSubtitle: { color: colors.muted, fontFamily: typography.family.medium, fontSize: 10, lineHeight: 14 },
   securePill: { flexDirection: "row" as const, alignItems: "center" as const, gap: 5, borderRadius: radii.pill, backgroundColor: colors.greenLight, paddingHorizontal: 9, paddingVertical: 6 },
   securePillText: { color: colors.green, fontFamily: typography.family.extraBold, fontSize: 9 },
   sheetHandle: {
@@ -695,14 +784,30 @@ const styles = {
   noticeText: { color: colors.muted, fontFamily: typography.family.medium, fontSize: 11, marginTop: 2 },
   profileAction: {
     borderRadius: radii.pill,
-    backgroundColor: colors.greenLight,
+    backgroundColor: colors.green,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
   },
-  profileActionText: { color: colors.blue, fontFamily: typography.family.bold, fontSize: 11 },
+  profileActionText: { color: colors.white, fontFamily: typography.family.bold, fontSize: 11 },
+  requestNotice: {
+    minHeight: 52,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radii.md,
+    backgroundColor: colors.greenLight,
+    borderWidth: 1,
+    borderColor: "#CFE7D6",
+  },
+  requestNoticeTitle: { color: colors.green, fontFamily: typography.family.extraBold, fontSize: 12 },
+  requestNoticeText: { color: colors.text, fontFamily: typography.family.medium, fontSize: 10 },
+  requestNoticeAction: { borderRadius: radii.pill, backgroundColor: colors.green, paddingHorizontal: 13, paddingVertical: 8 },
+  requestNoticeActionText: { color: colors.white, fontFamily: typography.family.extraBold, fontSize: 10 },
   subtleNotice: { color: colors.muted, fontFamily: typography.family.medium, fontSize: 11 },
   sectionTitle: { color: colors.text, fontFamily: typography.family.extraBold, fontSize: 18 },
-  paymentChoice: { flexDirection: "row" as const, alignItems: "center" as const, gap: spacing.md, borderRadius: 15, borderWidth: 1, borderColor: colors.greenLight, backgroundColor: "#F6FBF7", paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  paymentChoice: { flexDirection: "row" as const, alignItems: "center" as const, gap: spacing.md, borderRadius: 15, borderWidth: 1, borderColor: colors.greenLight, backgroundColor: "#F6FBF7", paddingHorizontal: spacing.md, paddingVertical: 7 },
   paymentTitle: { color: colors.text, fontFamily: typography.family.bold, fontSize: 11 },
   paymentSubtitle: { color: colors.muted, fontFamily: typography.family.medium, fontSize: 9, marginTop: 2 },
   locationLabel: { fontFamily: typography.family.extraBold, fontSize: 9, letterSpacing: 0.6 },
@@ -715,12 +820,11 @@ const styles = {
   },
   locationAction: {
     borderRadius: radii.sm,
-    backgroundColor: colors.background,
-    paddingHorizontal: spacing.sm,
+    backgroundColor: "transparent",
+    paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
   },
-  locationActionText: { fontFamily: typography.family.bold, fontSize: 10 },
-  scheduleInput: { minHeight: 44, borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: spacing.md, color: colors.text, backgroundColor: "#FAFBFC", fontFamily: typography.family.medium, fontSize: 13 },
+  locationActionText: { color: colors.green, fontFamily: typography.family.bold, fontSize: 10 },
   suggestionList: {
     backgroundColor: colors.white,
     borderWidth: 1,

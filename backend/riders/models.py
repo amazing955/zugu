@@ -117,7 +117,7 @@ class RiderDocument(models.Model):
         choices=DOCUMENT_TYPES
     )
 
-    document_file = models.FileField(upload_to='rider_documents/')
+    document_file = models.FileField(upload_to='rider_documents/', max_length=255)
 
     document_number = models.CharField(max_length=100, blank=True)
 

@@ -43,9 +43,19 @@ export async function searchOpenStreetMapPlaces(query: string): Promise<PlaceRes
   });
   if (!response.ok) throw new Error("The place search service is temporarily unavailable.");
   const payload = await response.json() as { features?: PhotonFeature[] };
+  const seen = new Set<string>();
   return (payload.features ?? [])
     .map((feature) => toPlace(feature, trimmed))
-    .filter((place): place is PlaceResult => place !== null);
+    .filter((place): place is PlaceResult => place !== null)
+    .filter((place) => {
+      // Photon can occasionally return the same feature more than once.
+      // Remove exact duplicates while keeping same-named places at different
+      // coordinates as separate, selectable results.
+      const key = `${place.latitude.toFixed(6)}:${place.longitude.toFixed(6)}:${place.label.trim().toLocaleLowerCase()}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
 }
 
 /** Keep the single-result helper for existing booking flows. */

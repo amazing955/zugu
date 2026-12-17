@@ -21,6 +21,35 @@ from django.core.exceptions import ImproperlyConfigured
 from config.redis import get_redis_configuration
 
 
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+def _load_local_environment():
+    """Load backend/.env for local runs without overriding real environment values."""
+    env_file = BASE_DIR / '.env'
+    if not env_file.is_file():
+        return
+    for raw_line in env_file.read_text(encoding='utf-8').splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith('#'):
+            continue
+        if line.startswith('export '):
+            line = line[7:].lstrip()
+        if '=' not in line:
+            continue
+        name, value = line.split('=', 1)
+        name = name.strip()
+        value = value.strip()
+        if not name or name in os.environ:
+            continue
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
+            value = value[1:-1]
+        os.environ[name] = value
+
+
+_load_local_environment()
+
+
 def _read_bool_environment(name, default):
     value = os.environ.get(name)
     if value is None:
@@ -34,8 +63,6 @@ def _read_bool_environment(name, default):
 
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
-BASE_DIR = Path(__file__).resolve().parent.parent
-
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
@@ -228,13 +255,14 @@ ZUGU_PUBLIC_BASE_URL = os.environ.get('ZUGU_PUBLIC_BASE_URL', 'http://localhost:
 ZUGU_DISPATCH_RADIUS_KM = float(os.environ.get('ZUGU_DISPATCH_RADIUS_KM', '15'))
 EMERGENCY_SMS_PROVIDER = os.environ.get('EMERGENCY_SMS_PROVIDER') or None
 EMERGENCY_LOCATION_RETENTION_DAYS = int(os.environ.get('EMERGENCY_LOCATION_RETENTION_DAYS', '365'))
-AFRICASTALKING_USERNAME = os.environ.get('AFRICASTALKING_USERNAME', 'sandbox')
-AFRICASTALKING_API_KEY = os.environ.get('AFRICASTALKING_API_KEY', '')
-AFRICASTALKING_SMS_URL = os.environ.get(
-    'AFRICASTALKING_SMS_URL',
-    'https://api.sandbox.africastalking.com/version1/messaging',
+# EgoSMS / Pahappa Comms SMS gateway. Keep credentials in environment variables.
+EGOSMS_API_USERNAME = os.environ.get('EGOSMS_API_USERNAME', '')
+EGOSMS_API_PASSWORD = os.environ.get('EGOSMS_API_PASSWORD', '')
+EGOSMS_API_URL = os.environ.get(
+    'EGOSMS_API_URL',
+    'https://comms.egosms.co/api/v1/json/',
 )
-AFRICASTALKING_SENDER_ID = os.environ.get('AFRICASTALKING_SENDER_ID', '')
+EGOSMS_SENDER_ID = os.environ.get('EGOSMS_SENDER_ID', '')
 GOOGLE_OAUTH_CLIENT_ID = os.environ.get('GOOGLE_OAUTH_CLIENT_ID', '')
 
 # Django Channels

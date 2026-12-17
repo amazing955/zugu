@@ -41,21 +41,24 @@ class TripTrackingConsumer(AsyncJsonWebsocketConsumer):
 
         # Send the most recently stored rider position to a newly connected
         # passenger (or rider) so the map does not start empty after reconnecting.
-        latest = await self.get_latest_location()
-        if latest:
-            await self.send_json({
-                'type': 'rider_location',
-                'trip_id': self.trip_id,
-                'latitude': float(latest.latitude),
-                'longitude': float(latest.longitude),
-                'accuracy': float(latest.accuracy) if latest.accuracy is not None else None,
-                'speed': float(latest.speed) if latest.speed is not None else None,
-                'recorded_at': latest.recorded_at.isoformat(),
-            })
+        for source in ('RIDER', 'PASSENGER'):
+            latest = await self.get_latest_location(source)
+            if latest:
+                await self.send_json({
+                    'type': 'rider_location' if source == 'RIDER' else 'passenger_location',
+                    'trip_id': self.trip_id,
+                    'latitude': float(latest.latitude),
+                    'longitude': float(latest.longitude),
+                    'accuracy': float(latest.accuracy) if latest.accuracy is not None else None,
+                    'speed': float(latest.speed) if latest.speed is not None else None,
+                    'recorded_at': latest.recorded_at.isoformat(),
+                })
 
     @database_sync_to_async
-    def get_latest_location(self):
-        return TripLocation.objects.filter(trip__trip_id=self.trip_id).order_by('-recorded_at').first()
+    def get_latest_location(self, source):
+        return TripLocation.objects.filter(
+            trip__trip_id=self.trip_id, source=source,
+        ).order_by('-recorded_at').first()
 
     @database_sync_to_async
     def get_trip_access(self, user):
@@ -93,13 +96,6 @@ class TripTrackingConsumer(AsyncJsonWebsocketConsumer):
                 'message': 'Only location_update messages are accepted.',
             })
             return
-        if getattr(self, 'role', None) != 'rider':
-            await self.send_json({
-                'type': 'error',
-                'message': 'Only the assigned rider can submit GPS locations.',
-            })
-            return
-
         try:
             latitude = Decimal(str(content['latitude']))
             longitude = Decimal(str(content['longitude']))
@@ -169,8 +165,9 @@ class TripTrackingConsumer(AsyncJsonWebsocketConsumer):
             return
 
         location = saved
+        source = 'rider' if self.role == 'rider' else 'passenger'
         response = {
-            'type': 'rider_location',
+            'type': f'{source}_location',
             'trip_id': self.trip_id,
             'latitude': float(latitude),
             'longitude': float(longitude),
@@ -180,7 +177,7 @@ class TripTrackingConsumer(AsyncJsonWebsocketConsumer):
         }
         await self.channel_layer.group_send(
             self.group_name,
-            {'type': 'rider.location', 'payload': response},
+            {'type': f'{source}.location', 'payload': response},
         )
 
     @database_sync_to_async
@@ -191,16 +188,20 @@ class TripTrackingConsumer(AsyncJsonWebsocketConsumer):
             ).filter(trip_id=self.trip_id).first()
             if trip is None or trip.status not in ACTIVE_TRACKING_STATUSES:
                 return 'inactive'
-            if not trip.rider or trip.rider.user_id != user_id:
-                return 'forbidden'
-            if (
-                user_role != 'RIDER'
-                or trip.rider.status != 'VERIFIED'
-                or trip.rider.account_status != 'ACTIVE'
-            ):
+            if user_role == 'RIDER':
+                if not trip.rider or trip.rider.user_id != user_id:
+                    return 'forbidden'
+                if trip.rider.status != 'VERIFIED' or trip.rider.account_status != 'ACTIVE':
+                    return 'forbidden'
+                source = 'RIDER'
+            elif user_role == 'PASSENGER':
+                if trip.passenger.user_id != user_id or trip.passenger.account_status != 'ACTIVE':
+                    return 'forbidden'
+                source = 'PASSENGER'
+            else:
                 return 'forbidden'
 
-            latest = trip.locations.order_by('-created_at').first()
+            latest = trip.locations.filter(source=source).order_by('-created_at').first()
             if latest and timezone.now() - latest.created_at < timedelta(seconds=3):
                 return 'rate_limited'
             if latest and recorded_at <= latest.recorded_at:
@@ -208,6 +209,7 @@ class TripTrackingConsumer(AsyncJsonWebsocketConsumer):
 
             return TripLocation.objects.create(
                 trip=trip,
+                source=source,
                 latitude=latitude,
                 longitude=longitude,
                 accuracy=accuracy,
@@ -216,6 +218,12 @@ class TripTrackingConsumer(AsyncJsonWebsocketConsumer):
             )
 
     async def rider_location(self, event):
+        if not await self.is_still_authorized():
+            await self.close(code=4403)
+            return
+        await self.send_json(event['payload'])
+
+    async def passenger_location(self, event):
         if not await self.is_still_authorized():
             await self.close(code=4403)
             return

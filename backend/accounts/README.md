@@ -11,26 +11,35 @@ attempts. A successful registration records `phone_number_verified_at`
 separately from `is_verified`, which remains available for existing rider
 approval behavior.
 
-## Africa's Talking sandbox setup
+## EgoSMS setup
 
-Configure these values in the backend process environment:
+Configure these values in the backend environment (or the ignored local
+`backend/.env` file):
 
 ```env
-AFRICASTALKING_USERNAME=sandbox
-AFRICASTALKING_API_KEY=<sandbox-api-key-from-your-secret-manager>
-AFRICASTALKING_SMS_URL=https://api.sandbox.africastalking.com/version1/messaging
-AFRICASTALKING_SENDER_ID=
+EGOSMS_API_USERNAME=your-api-username
+EGOSMS_API_PASSWORD=your-api-password
+EGOSMS_API_URL=https://comms.egosms.co/api/v1/json/
+EGOSMS_SENDER_ID=
 ```
 
-Never commit or log the API key. The sandbox only delivers to destinations
-allowed by the Africa's Talking sandbox account; configure/verify the test
-recipient there. Start the Django API with those environment variables, then
-submit a registration in the frontend or call the request-code endpoint with a
-Ugandan number in E.164 format (`+256...`). The endpoint sends a six-digit
-verification code; complete registration with that code.
+Get the API username and password from your EgoSMS Comms account under
+Settings > API Settings. The sender ID is optional; when blank, the integration
+uses EgoSMS as the sender. If you configure a sender ID, it must be approved
+for your account and no longer than 11 characters.
 
-The backend uses Africa's Talking's form-encoded SMS API directly and requires
-no additional SDK. SMS API acceptance is recorded as provider acceptance, not
-proof that the handset received the message. Move to production only after
-adding approved production credentials and sender ID through the deployment
-secret manager and explicitly setting the production endpoint.
+The backend sends a JSON POST request to the official EgoSMS Comms endpoint.
+Ugandan phone numbers are sent in international format without the leading
+plus sign (for example, `2567XXXXXXXX`). EgoSMS returns HTTP 200 for both
+successful and failed submissions, so the integration checks the JSON
+`Status` field and only treats `Status: OK` as accepted. The returned
+`MsgFollowUpUniqueCode` is stored as the provider reference.
+
+After adding the credentials, restart the Django backend and request a
+verification code using a Ugandan number in E.164 format (`+256...`). A
+successful API submission means the provider accepted the message; it is not
+proof that the handset received it. Check the EgoSMS transaction/delivery
+reports when investigating delivery.
+
+Never commit credentials or print them in logs. Keep the real values in your
+deployment secret manager or ignored local environment file.

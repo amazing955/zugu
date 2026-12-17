@@ -1,4 +1,5 @@
 from django.urls import path
+from .chat import TripChatView
 
 from .views import (
     TripRequestView, PassengerTripListView, TripDetailView, TripCancelView,
@@ -8,10 +9,11 @@ from .views import (
     PassengerTripHistoryView, RiderTripHistoryView,
     PassengerTripDashboardView, RiderTripDashboardView,
     AdminFareCorrectionView, TripCashPaymentConfirmView,
-    TripRatingCreateView, PromoCodeValidateView, TripDeclineView,
+    TripRatingCreateView, PromoCodeValidateView, TripDeclineView, FareEstimateView,
 )
 
 urlpatterns = [
+    path('fare/estimate/', FareEstimateView.as_view(), name='fare-estimate'),
     path('promo/validate/', PromoCodeValidateView.as_view(), name='promo-validate'),
     path('request/', TripRequestView.as_view(), name='trip-request'),
     path('my-trips/', PassengerTripListView.as_view(), name='passenger-trips'),
@@ -21,6 +23,7 @@ urlpatterns = [
     path('rider/my-trips/', RiderTripListView.as_view(), name='rider-trips'),
     path('rider/history/', RiderTripHistoryView.as_view(), name='rider-trip-history'),
     path('rider/dashboard/', RiderTripDashboardView.as_view(), name='rider-trip-dashboard'),
+    path('<str:trip_id>/chat/', TripChatView.as_view(), name='trip-chat'),
     path('<str:trip_id>/', TripDetailView.as_view(), name='trip-detail'),
     path('<str:trip_id>/decline/', TripDeclineView.as_view(), name='trip-decline'),
     path('<str:trip_id>/payment/confirm-cash/', TripCashPaymentConfirmView.as_view(), name='trip-payment-cash-confirm'),

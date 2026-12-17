@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { Linking, Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AppCard } from "../cards/AppCard";
 import { ErrorState } from "../common/ErrorState";
@@ -26,6 +26,7 @@ import { colors, spacing, typography } from "../../theme/tokens";
 import { TripCard } from "./TripCard";
 import { TripLiveMap } from "./TripLiveMap";
 import { EmergencyButton } from "./EmergencyButton";
+import { TripCommunication } from "./TripCommunication";
 
 type LifecycleAction =
   | { kind: "arrived"; tripId: string }
@@ -180,13 +181,58 @@ export function RiderTripWorkflow() {
         {activeTrip ? (
           <TripCard trip={activeTrip} showPassenger>
             <TripLiveMap trip={activeTrip} mode="share" />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={activeTrip.status === "IN_PROGRESS" ? "Navigate to passenger destination" : "Navigate to passenger pickup"}
+              onPress={() => {
+                const destination = activeTrip.status === "IN_PROGRESS"
+                  ? `${activeTrip.destination_latitude},${activeTrip.destination_longitude}`
+                  : `${activeTrip.pickup_latitude},${activeTrip.pickup_longitude}`;
+                void Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${destination}&travelmode=driving&dir_action=navigate`).catch(() => undefined);
+              }}
+              style={({ pressed }) => ({
+                minHeight: 50,
+                width: "100%",
+                alignItems: "center",
+                justifyContent: "center",
+                borderRadius: 999,
+                backgroundColor: "#078447",
+                borderWidth: 1,
+                borderColor: "#078447",
+                elevation: 3,
+                opacity: pressed ? 0.88 : 1,
+              })}
+            >
+              <Text style={{ color: colors.white, fontFamily: typography.family.extraBold, fontSize: 13 }}>
+                {activeTrip.status === "IN_PROGRESS" ? "Navigate to passenger destination" : "Navigate to passenger pickup"}
+              </Text>
+            </Pressable>
             <EmergencyButton tripId={activeTrip.trip_id} />
+            <TripCommunication trip={activeTrip} viewerRole="RIDER" />
             {activeTrip.status === "ACCEPTED" ? (
-              <PrimaryButton
-                title="Mark arrived"
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Mark arrived"
+                accessibilityState={{ disabled: lifecycleMutation.isPending, busy: lifecycleMutation.isPending }}
+                disabled={lifecycleMutation.isPending}
                 onPress={() => lifecycleMutation.mutate({ kind: "arrived", tripId: activeTrip.trip_id })}
-                loading={lifecycleMutation.isPending}
-              />
+                style={({ pressed }) => ({
+                  minHeight: 50,
+                  width: "100%",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  borderRadius: 999,
+                  backgroundColor: "#078447",
+                  borderWidth: 1,
+                  borderColor: "#078447",
+                  elevation: 3,
+                  opacity: lifecycleMutation.isPending ? 0.65 : pressed ? 0.88 : 1,
+                })}
+              >
+                <Text style={{ color: colors.white, fontFamily: typography.family.extraBold, fontSize: 13 }}>
+                  {lifecycleMutation.isPending ? "Marking arrived..." : "Mark arrived"}
+                </Text>
+              </Pressable>
             ) : null}
 
             {activeTrip.status === "ARRIVED" ? (
@@ -201,33 +247,80 @@ export function RiderTripWorkflow() {
                   autoComplete="one-time-code"
                   textContentType="oneTimeCode"
                 />
-                <SecondaryButton
-                  title={
-                    lifecycleMutation.isPending &&
-                    lifecycleMutation.variables?.kind === "verify-pin"
-                      ? "Verifying PIN..."
-                      : "Verify PIN"
-                  }
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Verify PIN"
+                  accessibilityState={{ disabled: !/^\d{6}$/.test(pin) || lifecycleMutation.isPending, busy: lifecycleMutation.isPending && lifecycleMutation.variables?.kind === "verify-pin" }}
                   onPress={() => verifyPin(activeTrip)}
                   disabled={!/^\d{6}$/.test(pin) || lifecycleMutation.isPending}
-                />
+                  style={({ pressed }) => ({
+                    minHeight: 50,
+                    width: "100%",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    borderRadius: 999,
+                    backgroundColor: "#078447",
+                    borderWidth: 1,
+                    borderColor: "#078447",
+                    elevation: 3,
+                    opacity: pressed || (!/^\d{6}$/.test(pin) || lifecycleMutation.isPending) ? 0.75 : 1,
+                  })}
+                >
+                  <Text style={{ color: colors.white, fontFamily: typography.family.extraBold, fontSize: 14 }}>
+                    {lifecycleMutation.isPending && lifecycleMutation.variables?.kind === "verify-pin" ? "Verifying PIN..." : "Verify PIN"}
+                  </Text>
+                </Pressable>
                 {verifiedPinTripId === activeTrip.trip_id ? (
                   <Text style={styles.success}>PIN verified. You can start the trip.</Text>
                 ) : null}
-                <PrimaryButton
-                  title="Start trip (PIN required)"
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Start trip (PIN required)"
+                  accessibilityState={{ disabled: lifecycleMutation.isPending, busy: lifecycleMutation.isPending && lifecycleMutation.variables?.kind === "start" }}
                   onPress={() => lifecycleMutation.mutate({ kind: "start", tripId: activeTrip.trip_id })}
-                  loading={lifecycleMutation.isPending && lifecycleMutation.variables?.kind === "start"}
                   disabled={lifecycleMutation.isPending}
-                />
+                  style={({ pressed }) => ({
+                    minHeight: 50,
+                    width: "100%",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    borderRadius: 999,
+                    backgroundColor: "#078447",
+                    borderWidth: 1,
+                    borderColor: "#078447",
+                    elevation: 3,
+                    opacity: pressed || lifecycleMutation.isPending ? 0.75 : 1,
+                  })}
+                >
+                  <Text style={{ color: colors.white, fontFamily: typography.family.extraBold, fontSize: 14 }}>
+                    {lifecycleMutation.isPending && lifecycleMutation.variables?.kind === "start" ? "Starting trip..." : "Start trip (PIN required)"}
+                  </Text>
+                </Pressable>
               </>
             ) : null}
 
             {activeTrip.status === "IN_PROGRESS" ? (
-              <PrimaryButton
-                title="Complete trip"
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Complete trip"
                 onPress={() => setCompleteTarget(activeTrip)}
-              />
+                style={({ pressed }) => ({
+                  minHeight: 50,
+                  width: "100%",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  borderRadius: 999,
+                  backgroundColor: "#078447",
+                  borderWidth: 1,
+                  borderColor: "#078447",
+                  elevation: 3,
+                  opacity: pressed ? 0.88 : 1,
+                })}
+              >
+                <Text style={{ color: colors.white, fontFamily: typography.family.extraBold, fontSize: 14 }}>
+                  Complete trip
+                </Text>
+              </Pressable>
             ) : null}
             {lifecycleMutation.isError ? (
               <Text style={styles.error}>{lifecycleMutation.error.message}</Text>
@@ -260,17 +353,55 @@ export function RiderTripWorkflow() {
             ) : null}
             {availableTrips?.map((trip) => (
               <TripCard key={trip.trip_id} trip={trip} showPassenger>
-                <PrimaryButton
-                  title="Accept request"
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Accept request"
+                  accessibilityState={{
+                    disabled: acceptMutation.isPending || declineMutation.isPending,
+                    busy: acceptMutation.isPending && acceptMutation.variables === trip.trip_id,
+                  }}
                   onPress={() => acceptMutation.mutate(trip.trip_id)}
-                  loading={acceptMutation.isPending && acceptMutation.variables === trip.trip_id}
                   disabled={acceptMutation.isPending || declineMutation.isPending}
-                />
-                <SecondaryButton
-                  title="Decline request"
+                  style={({ pressed }) => ({
+                    minHeight: 50,
+                    width: "100%",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    borderRadius: 999,
+                    backgroundColor: "#078447",
+                    borderWidth: 1,
+                    borderColor: "#078447",
+                    elevation: 3,
+                    opacity: acceptMutation.isPending || declineMutation.isPending ? 0.65 : pressed ? 0.88 : 1,
+                  })}
+                >
+                  <Text style={{ color: colors.white, fontFamily: typography.family.extraBold, fontSize: 13 }}>
+                    {acceptMutation.isPending && acceptMutation.variables === trip.trip_id ? "Accepting..." : "Accept request"}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Decline request"
+                  accessibilityState={{ disabled: acceptMutation.isPending || declineMutation.isPending, busy: declineMutation.isPending && declineMutation.variables === trip.trip_id }}
                   onPress={() => declineMutation.mutate(trip.trip_id)}
                   disabled={acceptMutation.isPending || declineMutation.isPending}
-                />
+                  style={({ pressed }) => ({
+                    minHeight: 50,
+                    width: "100%",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    borderRadius: 999,
+                    backgroundColor: "#078447",
+                    borderWidth: 1,
+                    borderColor: "#078447",
+                    elevation: 3,
+                    opacity: acceptMutation.isPending || declineMutation.isPending ? 0.65 : pressed ? 0.88 : 1,
+                  })}
+                >
+                  <Text style={{ color: colors.white, fontFamily: typography.family.extraBold, fontSize: 13 }}>
+                    {declineMutation.isPending && declineMutation.variables === trip.trip_id ? "Declining..." : "Decline request"}
+                  </Text>
+                </Pressable>
                 {declineMutation.isError && declineMutation.variables === trip.trip_id ? (
                   <Text style={styles.error}>{declineMutation.error.message}</Text>
                 ) : null}
@@ -306,12 +437,35 @@ export function RiderTripWorkflow() {
             {trip.status === "COMPLETED" && trip.payment_method === "CASH" && trip.payment_status !== "PAID" ? (
               <>
                 <Text style={styles.meta}>Collect UGX {Number(trip.final_fare ?? trip.estimated_fare).toLocaleString()} from the passenger, then confirm cash received.</Text>
-                <PrimaryButton
-                  title="Confirm cash received"
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Confirm cash received"
+                  accessibilityState={{
+                    disabled: paymentMutation.isPending,
+                    busy: paymentMutation.isPending && paymentMutation.variables === trip.trip_id,
+                  }}
                   onPress={() => paymentMutation.mutate(trip.trip_id)}
-                  loading={paymentMutation.isPending && paymentMutation.variables === trip.trip_id}
                   disabled={paymentMutation.isPending}
-                />
+                  style={({ pressed }) => ({
+                    minHeight: 50,
+                    width: "100%",
+                    borderRadius: 999,
+                    borderWidth: 1,
+                    borderColor: "#078447",
+                    backgroundColor: "#078447",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    paddingHorizontal: spacing.lg,
+                    opacity: paymentMutation.isPending ? 0.65 : pressed ? 0.85 : 1,
+                    elevation: 3,
+                  })}
+                >
+                  <Text style={{ color: "#FFFFFF", fontFamily: typography.family.bold, fontSize: 14 }}>
+                    {paymentMutation.isPending && paymentMutation.variables === trip.trip_id
+                      ? "Confirming payment..."
+                      : "Confirm cash received"}
+                  </Text>
+                </Pressable>
                 {paymentMutation.isError && paymentMutation.variables === trip.trip_id ? (
                   <Text style={styles.error}>{paymentMutation.error.message}</Text>
                 ) : null}
@@ -338,15 +492,33 @@ export function RiderTripWorkflow() {
             {lifecycleMutation.isError ? (
               <Text style={styles.error}>{lifecycleMutation.error.message}</Text>
             ) : null}
-            <PrimaryButton
-              title="Confirm completion"
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Confirm completion"
+              accessibilityState={{ disabled: lifecycleMutation.isPending, busy: lifecycleMutation.isPending && lifecycleMutation.variables?.kind === "complete" }}
+              disabled={lifecycleMutation.isPending}
               onPress={() => {
                 if (completeTarget) {
                   lifecycleMutation.mutate({ kind: "complete", tripId: completeTarget.trip_id });
                 }
               }}
-              loading={lifecycleMutation.isPending}
-            />
+              style={({ pressed }) => ({
+                minHeight: 50,
+                width: "100%",
+                alignItems: "center",
+                justifyContent: "center",
+                borderRadius: 999,
+                backgroundColor: "#078447",
+                borderWidth: 1,
+                borderColor: "#078447",
+                elevation: 3,
+                opacity: pressed || lifecycleMutation.isPending ? 0.75 : 1,
+              })}
+            >
+              <Text style={{ color: colors.white, fontFamily: typography.family.extraBold, fontSize: 14 }}>
+                {lifecycleMutation.isPending && lifecycleMutation.variables?.kind === "complete" ? "Completing trip..." : "Confirm completion"}
+              </Text>
+            </Pressable>
             <Pressable
               accessibilityRole="button"
               disabled={lifecycleMutation.isPending}

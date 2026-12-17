@@ -234,7 +234,7 @@ export function ProfileTab() {
             </View>
           </AppCard>
         ) : (
-          <SecondaryButton title="Edit account details" onPress={beginEditingProfile} />
+          <GreenActionButton title="Edit account details" onPress={beginEditingProfile} />
         )}
 
         {changingPassword ? (
@@ -272,7 +272,7 @@ export function ProfileTab() {
             </View>
           </AppCard>
         ) : (
-          <SecondaryButton
+          <GreenActionButton
             title="Change password"
             onPress={() => {
               setFormError(null);
@@ -283,7 +283,7 @@ export function ProfileTab() {
           />
         )}
 
-        <PrimaryButton title="Log out" onPress={() => void signOut()} />
+        <GreenActionButton title="Log out" onPress={() => void signOut()} />
         <Text
           style={{
             color: colors.muted,
@@ -310,5 +310,42 @@ function ProfileRow({ label, value }: { label: string; value: string }) {
         {value}
       </Text>
     </View>
+  );
+}
+
+
+function GreenActionButton({
+  title,
+  onPress,
+  disabled = false,
+}: {
+  title: string;
+  onPress: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ disabled }}
+      onPress={onPress}
+      disabled={disabled}
+      style={({ pressed }) => ({
+        minHeight: 50,
+        width: "100%",
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: 999,
+        backgroundColor: "#078447",
+        borderWidth: 1,
+        borderColor: "#078447",
+        elevation: 3,
+        opacity: disabled ? 0.65 : pressed ? 0.88 : 1,
+      })}
+    >
+      <Text style={{ color: colors.white, fontFamily: typography.family.extraBold, fontSize: 13 }}>
+        {title}
+      </Text>
+    </Pressable>
   );
 }

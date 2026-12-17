@@ -19,8 +19,9 @@ import { colors, spacing, typography } from "../../theme/tokens";
 import { TripCard } from "./TripCard";
 import { TripLiveMap } from "./TripLiveMap";
 import { EmergencyButton } from "./EmergencyButton";
+import { TripCommunication } from "./TripCommunication";
 
-const CANCELLABLE_STATUSES = new Set(["REQUESTED", "ACCEPTED", "ARRIVED", "IN_PROGRESS"]);
+const CANCELLABLE_STATUSES = new Set(["REQUESTED", "ACCEPTED", "ARRIVED"]);
 
 export function PassengerTripsPanel() {
   const queryClient = useQueryClient();
@@ -124,12 +125,36 @@ export function PassengerTripsPanel() {
               <TripLiveMap trip={trip} mode="follow" />
             ) : null}
             <EmergencyButton tripId={trip.trip_id} />
+            {trip.status !== "REQUESTED" ? <TripCommunication trip={trip} viewerRole="PASSENGER" /> : null}
             {trip.status === "ACCEPTED" || trip.status === "ARRIVED" ? (
-              <PrimaryButton
-                title={pin?.tripId === trip.trip_id ? "Refresh trip PIN" : "Show trip PIN"}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={pin?.tripId === trip.trip_id ? "Refresh trip PIN" : "Show trip PIN"}
+                accessibilityState={{
+                  disabled: pinMutation.isPending && pinMutation.variables === trip.trip_id,
+                  busy: pinMutation.isPending && pinMutation.variables === trip.trip_id,
+                }}
+                disabled={pinMutation.isPending && pinMutation.variables === trip.trip_id}
                 onPress={() => pinMutation.mutate(trip.trip_id)}
-                loading={pinMutation.isPending && pinMutation.variables === trip.trip_id}
-              />
+                style={({ pressed }) => ({
+                  minHeight: 50,
+                  width: "100%",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  borderRadius: 999,
+                  backgroundColor: "#078447",
+                  borderWidth: 1,
+                  borderColor: "#078447",
+                  elevation: 3,
+                  opacity: pressed || (pinMutation.isPending && pinMutation.variables === trip.trip_id) ? 0.88 : 1,
+                })}
+              >
+                <Text style={{ color: colors.white, fontFamily: typography.family.extraBold, fontSize: 14 }}>
+                  {pinMutation.isPending && pinMutation.variables === trip.trip_id
+                    ? "Loading trip PIN..."
+                    : pin?.tripId === trip.trip_id ? "Refresh trip PIN" : "Show trip PIN"}
+                </Text>
+              </Pressable>
             ) : null}
             {pin?.tripId === trip.trip_id ? (
               <View className="items-center rounded-xl bg-zugu-light p-4">
@@ -142,14 +167,31 @@ export function PassengerTripsPanel() {
               <Text style={styles.error}>{pinMutation.error.message}</Text>
             ) : null}
             {CANCELLABLE_STATUSES.has(trip.status) ? (
-              <SecondaryButton
-                title="Cancel ride"
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Cancel ride"
                 onPress={() => {
                   setFormError(null);
                   setCancelReason("");
                   setCancelTarget(trip);
                 }}
-              />
+                style={({ pressed }) => ({
+                  minHeight: 50,
+                  width: "100%",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  borderRadius: 999,
+                  backgroundColor: "#078447",
+                  borderWidth: 1,
+                  borderColor: "#078447",
+                  elevation: 3,
+                  opacity: pressed ? 0.88 : 1,
+                })}
+              >
+                <Text style={{ color: colors.white, fontFamily: typography.family.extraBold, fontSize: 13 }}>
+                  Cancel ride
+                </Text>
+              </Pressable>
             ) : null}
           </TripCard>
         ))}
@@ -191,14 +233,31 @@ export function PassengerTripsPanel() {
         {historyTrips.map((trip) => (
           <TripCard key={trip.trip_id} trip={trip}>
             {trip.status === "COMPLETED" && trip.rider_name && trip.rating_score === null ? (
-              <PrimaryButton
-                title="Rate your rider"
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Rate your rider"
                 onPress={() => {
                   setRatingTarget(trip);
                   setRatingScore(5);
                   setRatingComment("");
                 }}
-              />
+                style={({ pressed }) => ({
+                  minHeight: 50,
+                  width: "100%",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  borderRadius: 999,
+                  backgroundColor: "#078447",
+                  borderWidth: 1,
+                  borderColor: "#078447",
+                  elevation: 3,
+                  opacity: pressed ? 0.88 : 1,
+                })}
+              >
+                <Text style={{ color: colors.white, fontFamily: typography.family.extraBold, fontSize: 14 }}>
+                  Rate your rider
+                </Text>
+              </Pressable>
             ) : trip.rating_score !== null ? (
               <Text style={styles.meta}>Your rating: {trip.rating_score}/5</Text>
             ) : null}
@@ -229,11 +288,29 @@ export function PassengerTripsPanel() {
             {cancelMutation.isError ? (
               <Text style={styles.error}>{cancelMutation.error.message}</Text>
             ) : null}
-            <PrimaryButton
-              title="Confirm cancellation"
-              onPress={submitCancellation}
-              loading={cancelMutation.isPending}
-            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Confirm cancellation"
+              accessibilityState={{ disabled: cancelMutation.isPending, busy: cancelMutation.isPending }}
+              disabled={cancelMutation.isPending}
+              onPress={() => void submitCancellation()}
+              style={({ pressed }) => ({
+                minHeight: 50,
+                width: "100%",
+                alignItems: "center",
+                justifyContent: "center",
+                borderRadius: 999,
+                backgroundColor: "#078447",
+                borderWidth: 1,
+                borderColor: "#078447",
+                elevation: 3,
+                opacity: cancelMutation.isPending ? 0.65 : pressed ? 0.88 : 1,
+              })}
+            >
+              <Text style={{ color: colors.white, fontFamily: typography.family.extraBold, fontSize: 13 }}>
+                {cancelMutation.isPending ? "Cancelling..." : "Confirm cancellation"}
+              </Text>
+            </Pressable>
             <Pressable
               accessibilityRole="button"
               disabled={cancelMutation.isPending}
@@ -278,8 +355,11 @@ export function PassengerTripsPanel() {
               autoCapitalize="sentences"
             />
             {ratingMutation.isError ? <Text style={styles.error}>{ratingMutation.error.message}</Text> : null}
-            <PrimaryButton
-              title="Submit rating"
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Submit rating"
+              accessibilityState={{ disabled: ratingMutation.isPending, busy: ratingMutation.isPending }}
+              disabled={ratingMutation.isPending}
               onPress={() => {
                 if (ratingTarget) ratingMutation.mutate({
                   tripId: ratingTarget.trip_id,
@@ -287,8 +367,23 @@ export function PassengerTripsPanel() {
                   comment: ratingComment.trim(),
                 });
               }}
-              loading={ratingMutation.isPending}
-            />
+              style={({ pressed }) => ({
+                minHeight: 50,
+                width: "100%",
+                alignItems: "center",
+                justifyContent: "center",
+                borderRadius: 999,
+                backgroundColor: "#078447",
+                borderWidth: 1,
+                borderColor: "#078447",
+                elevation: 3,
+                opacity: ratingMutation.isPending ? 0.65 : pressed ? 0.88 : 1,
+              })}
+            >
+              <Text style={{ color: colors.white, fontFamily: typography.family.extraBold, fontSize: 14 }}>
+                {ratingMutation.isPending ? "Submitting rating..." : "Submit rating"}
+              </Text>
+            </Pressable>
             <Pressable
               accessibilityRole="button"
               disabled={ratingMutation.isPending}

@@ -364,7 +364,15 @@ function Info({ label, value }: { label: string; value: string }) {
 }
 
 function SmallAction({ label, onPress }: { label: string; onPress: () => void }) {
-  return <Pressable onPress={onPress} className="rounded-lg bg-white px-3 py-2"><Text style={styles.link}>{label}</Text></Pressable>;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={{ backgroundColor: colors.green, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 }}
+    >
+      <Text style={{ color: colors.white, fontFamily: typography.family.bold, fontSize: 11 }}>{label}</Text>
+    </Pressable>
+  );
 }
 
 const styles = {

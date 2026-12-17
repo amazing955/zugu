@@ -92,7 +92,10 @@ export async function registerRiderApplication(payload: RiderApplicationRegistra
     appendFile("motorcycle_logbook_document", motorcycle_logbook_document),
   ]);
   const response = await apiClient.post("/riders/register-application/", form, {
-    headers: { "Content-Type": "multipart/form-data" },
+    ...publicAuthConfig(),
+    // Remove the client's default application/json header so Axios can
+    // generate the multipart boundary required for uploaded rider documents.
+    headers: { "Content-Type": undefined },
   });
   return response.data;
 }

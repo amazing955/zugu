@@ -4,6 +4,7 @@ from io import BytesIO
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.core.exceptions import ImproperlyConfigured
 from django.test import SimpleTestCase, override_settings
 from django.utils import timezone
@@ -36,6 +37,24 @@ class AccountApiTests(APITestCase):
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         return response.data
+
+    def test_phone_verification_accepts_local_and_international_uganda_formats(self):
+        cases = (
+            ("+256700000012", "+256700000012"),
+            ("0700000013", "+256700000013"),
+            ("070 000 0014", "+256700000014"),
+        )
+        for supplied, expected in cases:
+            with self.subTest(phone=supplied):
+                cache.clear()
+                with patch("accounts.services.phone_verification.send_sms") as send_sms:
+                    response = self.client.post(
+                        reverse("phone-verification-request"),
+                        {"phone_number": supplied},
+                        format="json",
+                    )
+                self.assertEqual(response.status_code, status.HTTP_200_OK)
+                self.assertEqual(send_sms.call_args.args[0], expected)
 
     def test_registration_creates_a_passenger_account(self):
         phone_number = "+256700000002"
@@ -183,49 +202,84 @@ class AccountApiTests(APITestCase):
         self.assertEqual(logged_out.status_code, status.HTTP_200_OK)
 
 
-class AfricaTalkingSMSTests(SimpleTestCase):
+class EgoSmsTests(SimpleTestCase):
     @override_settings(
-        AFRICASTALKING_USERNAME="sandbox",
-        AFRICASTALKING_API_KEY="test-api-key",
-        AFRICASTALKING_SMS_URL="https://api.sandbox.africastalking.com/version1/messaging",
-        AFRICASTALKING_SENDER_ID="",
+        EGOSMS_API_USERNAME="test-username",
+        EGOSMS_API_PASSWORD="test-password",
+        EGOSMS_API_URL="https://comms.egosms.co/api/v1/json/",
+        EGOSMS_SENDER_ID="ZUGU",
     )
     @patch("accounts.services.sms.urlopen")
-    def test_sms_uses_configured_sandbox_endpoint_and_api_key(self, mocked_urlopen):
+    def test_sms_uses_egosms_json_api_and_returns_provider_reference(self, mocked_urlopen):
         response = mocked_urlopen.return_value.__enter__.return_value
         response.read.return_value = json.dumps({
-            "SMSMessageData": {
-                "Recipients": [{"statusCode": 101, "messageId": "AT-test-ref"}],
-            },
+            "Status": "OK",
+            "Cost": 35,
+            "MsgFollowUpUniqueCode": "EGO-test-reference",
         }).encode()
 
         result = send_sms("+256700000001", "Test message")
 
         request = mocked_urlopen.call_args.args[0]
-        self.assertEqual(request.full_url, "https://api.sandbox.africastalking.com/version1/messaging")
-        self.assertEqual(request.get_header("Apikey"), "test-api-key")
-        self.assertIn(b"username=sandbox", request.data)
-        self.assertIn(b"to=%2B256700000001", request.data)
-        self.assertEqual(result["provider_reference"], "AT-test-ref")
+        payload = json.loads(request.data.decode())
+        self.assertEqual(request.full_url, "https://comms.egosms.co/api/v1/json/")
+        self.assertEqual(request.get_header("Content-type"), "application/json")
+        self.assertEqual(payload["method"], "SendSms")
+        self.assertEqual(payload["userdata"], {
+            "username": "test-username",
+            "password": "test-password",
+        })
+        self.assertEqual(payload["msgdata"][0]["number"], "256700000001")
+        self.assertEqual(payload["msgdata"][0]["message"], "Test message")
+        self.assertEqual(payload["msgdata"][0]["senderid"], "ZUGU")
+        self.assertEqual(result["provider_reference"], "EGO-test-reference")
 
     @override_settings(
-        AFRICASTALKING_USERNAME="sandbox",
-        AFRICASTALKING_API_KEY="",
-        AFRICASTALKING_SMS_URL="https://api.sandbox.africastalking.com/version1/messaging",
+        EGOSMS_API_USERNAME="",
+        EGOSMS_API_PASSWORD="",
+        EGOSMS_API_URL="https://comms.egosms.co/api/v1/json/",
     )
-    def test_missing_api_key_fails_without_network_request(self):
+    def test_missing_credentials_fail_without_network_request(self):
         with patch("accounts.services.sms.urlopen") as mocked_urlopen:
             with self.assertRaises(SMSProviderUnavailable):
                 send_sms("+256700000001", "Test message")
         mocked_urlopen.assert_not_called()
 
     @override_settings(
-        AFRICASTALKING_USERNAME="sandbox",
-        AFRICASTALKING_API_KEY="test-api-key",
-        AFRICASTALKING_SMS_URL="https://attacker.example/version1/messaging",
+        EGOSMS_API_USERNAME="test-username",
+        EGOSMS_API_PASSWORD="test-password",
+        EGOSMS_API_URL="https://attacker.example/api/v1/json/",
     )
-    def test_unapproved_sms_endpoint_is_rejected(self):
+    def test_unapproved_endpoint_is_rejected(self):
         with patch("accounts.services.sms.urlopen") as mocked_urlopen:
             with self.assertRaises(ImproperlyConfigured):
                 send_sms("+256700000001", "Test message")
         mocked_urlopen.assert_not_called()
+
+    @override_settings(
+        EGOSMS_API_USERNAME="test-username",
+        EGOSMS_API_PASSWORD="test-password",
+        EGOSMS_API_URL="https://comms.egosms.co/api/v1/json/",
+        EGOSMS_SENDER_ID="",
+    )
+    def test_provider_failure_is_detected_even_when_http_response_is_successful(self):
+        response = BytesIO(json.dumps({
+            "Status": "Failed",
+            "Message": "Insufficient balance",
+        }).encode())
+        with patch("accounts.services.sms.urlopen", return_value=response):
+            with self.assertRaises(SMSProviderUnavailable):
+                send_sms("+256700000001", "Test message")
+
+    @override_settings(
+        EGOSMS_API_USERNAME="test-username",
+        EGOSMS_API_PASSWORD="test-password",
+        EGOSMS_API_URL="https://comms.egosms.co/api/v1/json/",
+        EGOSMS_SENDER_ID="",
+    )
+    def test_default_sender_id_is_egosms(self):
+        response = BytesIO(json.dumps({"Status": "OK"}).encode())
+        with patch("accounts.services.sms.urlopen", return_value=response) as mocked_urlopen:
+            send_sms("+256700000001", "Test message")
+        payload = json.loads(mocked_urlopen.call_args.args[0].data.decode())
+        self.assertEqual(payload["msgdata"][0]["senderid"], "EgoSMS")

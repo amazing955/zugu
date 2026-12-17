@@ -22,9 +22,9 @@ export function TripLiveMap({ trip, mode }: { trip: Trip; mode: TrackingMode }) 
   const socket = useRef<WebSocket | null>(null);
   const latestPosition = useRef<Coordinates | null>(null);
   const [riderPosition, setRiderPosition] = useState<Coordinates | null>(null);
+  const [passengerPosition, setPassengerPosition] = useState<Coordinates | null>(null);
   const [routeCoordinates, setRouteCoordinates] = useState<Coordinates[]>([]);
   const [connection, setConnection] = useState("Connecting to live tracking...");
-  const [locationPermission, setLocationPermission] = useState(true);
 
   const pickup = {
     latitude: Number(trip.pickup_latitude),
@@ -88,8 +88,8 @@ export function TripLiveMap({ trip, mode }: { trip: Trip; mode: TrackingMode }) 
 
         activeSocket.onopen = () => {
           if (!mounted) return;
-          setConnection(mode === "share" ? "Sharing your live location" : "Live rider tracking connected");
-          if (mode === "share" && latestPosition.current) {
+          setConnection("Live trip tracking connected");
+          if (latestPosition.current) {
             activeSocket?.send(JSON.stringify({
               type: "location_update",
               ...latestPosition.current,
@@ -100,14 +100,17 @@ export function TripLiveMap({ trip, mode }: { trip: Trip; mode: TrackingMode }) 
         activeSocket.onmessage = (event) => {
           try {
             const message = JSON.parse(String(event.data));
-            if (message.type === "rider_location") {
+            if (message.type === "rider_location" || message.type === "passenger_location") {
               const point = {
                 latitude: Number(message.latitude),
                 longitude: Number(message.longitude),
               };
               if (Number.isFinite(point.latitude) && Number.isFinite(point.longitude)) {
-                setRiderPosition(point);
-                setConnection("Rider location is live");
+                if (message.type === "rider_location") setRiderPosition(point);
+                else setPassengerPosition(point);
+                setConnection(message.type === "rider_location"
+                  ? "Rider location is live"
+                  : "Passenger location is live");
               }
             } else if (message.type === "error") {
               setConnection(message.message || "Live tracking update failed");
@@ -127,11 +130,10 @@ export function TripLiveMap({ trip, mode }: { trip: Trip; mode: TrackingMode }) 
             : "Live tracking disconnected.");
         };
 
-        if (mode === "share") {
+        {
           const permission = await Location.requestForegroundPermissionsAsync();
           if (!mounted) return;
           if (permission.status !== "granted") {
-            setLocationPermission(false);
             setConnection("Allow location access to share your ride location.");
             return;
           }
@@ -144,7 +146,8 @@ export function TripLiveMap({ trip, mode }: { trip: Trip; mode: TrackingMode }) 
             longitude: current.coords.longitude,
           };
           latestPosition.current = firstPoint;
-          setRiderPosition(firstPoint);
+          if (mode === "share") setRiderPosition(firstPoint);
+          else setPassengerPosition(firstPoint);
           if (activeSocket.readyState === WebSocket.OPEN) {
             activeSocket.send(JSON.stringify({
               type: "location_update",
@@ -167,7 +170,8 @@ export function TripLiveMap({ trip, mode }: { trip: Trip; mode: TrackingMode }) 
                 longitude: position.coords.longitude,
               };
               latestPosition.current = point;
-              setRiderPosition(point);
+              if (mode === "share") setRiderPosition(point);
+              else setPassengerPosition(point);
               if (activeSocket?.readyState === WebSocket.OPEN) {
                 activeSocket.send(JSON.stringify({
                   type: "location_update",
@@ -196,7 +200,12 @@ export function TripLiveMap({ trip, mode }: { trip: Trip; mode: TrackingMode }) 
   }, [trip.trip_id, mode]);
 
   useEffect(() => {
-    const points = [pickup, destination, ...(riderPosition ? [riderPosition] : [])];
+    const points = [
+      pickup,
+      destination,
+      ...(riderPosition ? [riderPosition] : []),
+      ...(passengerPosition ? [passengerPosition] : []),
+    ];
     if (points.length > 1) {
       map.current?.fitToCoordinates(points, {
         edgePadding: { top: 65, right: 45, bottom: 65, left: 45 },
@@ -208,6 +217,8 @@ export function TripLiveMap({ trip, mode }: { trip: Trip; mode: TrackingMode }) 
   }, [
     riderPosition?.latitude,
     riderPosition?.longitude,
+    passengerPosition?.latitude,
+    passengerPosition?.longitude,
     trip.trip_id,
     trip.status,
     pickup.latitude,
@@ -223,8 +234,8 @@ export function TripLiveMap({ trip, mode }: { trip: Trip; mode: TrackingMode }) 
         mapType="none"
         style={{ flex: 1 }}
         initialRegion={region}
-        showsUserLocation={mode === "share" && locationPermission}
-        showsMyLocationButton={mode === "share"}
+        showsUserLocation={false}
+        showsMyLocationButton={false}
         showsCompass
         toolbarEnabled={false}
       >
@@ -234,26 +245,65 @@ export function TripLiveMap({ trip, mode }: { trip: Trip; mode: TrackingMode }) 
           tileSize={256}
           shouldReplaceMapContent
         />
-        <Marker coordinate={pickup} title="Pickup" pinColor={colors.blue} />
-        <Marker coordinate={destination} title="Destination" pinColor={colors.orange} />
-        {riderPosition ? (
-          <Marker coordinate={riderPosition} title="ZUGU motorcycle" anchor={{ x: 0.5, y: 0.5 }}>
+        {!passengerPosition ? <Marker coordinate={pickup} title="Passenger pickup" anchor={{ x: 0.5, y: 0.5 }}>
+          <View
+            className="items-center justify-center"
+            style={{
+              width: 44,
+              height: 44,
+              borderRadius: 22,
+              borderWidth: 3,
+              borderColor: "#078447",
+              backgroundColor: "#FFFFFF",
+              elevation: 6,
+              shadowColor: "#000000",
+              shadowOpacity: 0.2,
+              shadowRadius: 5,
+            }}
+          >
+            <Text style={{ fontSize: 22 }}>👤</Text>
+          </View>
+        </Marker> : null}
+        {passengerPosition ? (
+          <Marker coordinate={passengerPosition} title="Passenger live location" anchor={{ x: 0.5, y: 0.5 }}>
             <View
               className="items-center justify-center"
               style={{
-                width: 46,
-                height: 46,
-                borderRadius: 23,
+                width: 44,
+                height: 44,
+                borderRadius: 22,
                 borderWidth: 3,
-                borderColor: "#FFFFFF",
-                backgroundColor: colors.darkBlue,
+                borderColor: "#078447",
+                backgroundColor: "#FFFFFF",
                 elevation: 6,
                 shadowColor: "#000000",
-                shadowOpacity: 0.22,
+                shadowOpacity: 0.2,
                 shadowRadius: 5,
               }}
             >
-              <Text style={{ fontSize: 23 }}>🏍️</Text>
+              <Text style={{ fontSize: 22 }}>👤</Text>
+            </View>
+          </Marker>
+        ) : null}
+        <Marker coordinate={destination} title="Destination" pinColor={colors.orange} />
+        {riderPosition ? (
+          <Marker coordinate={riderPosition} title="ZUGU boda rider" anchor={{ x: 0.5, y: 0.5 }}>
+            <View
+              className="items-center justify-center"
+              style={{
+                width: 48,
+                height: 48,
+                borderRadius: 24,
+                borderWidth: 3,
+                borderColor: "#FFFFFF",
+                backgroundColor: "#078447",
+                elevation: 7,
+                shadowColor: "#000000",
+                shadowOpacity: 0.24,
+                shadowRadius: 6,
+              }}
+            >
+              <Text style={{ fontSize: 25 }}>🏍️</Text>
             </View>
           </Marker>
         ) : null}
@@ -268,7 +318,7 @@ export function TripLiveMap({ trip, mode }: { trip: Trip; mode: TrackingMode }) 
         className="absolute left-3 right-3 top-3 flex-row items-center gap-2 px-3 py-2"
         style={{ borderRadius: radii.md, backgroundColor: "rgba(255,255,255,0.96)" }}
       >
-        {connection.includes("live") || connection.includes("Sharing") ? (
+        {connection.includes("live") || connection.includes("Sharing") || connection.includes("connected") ? (
           <View className="h-2 w-2 rounded-full" style={{ backgroundColor: colors.green }} />
         ) : (
           <ActivityIndicator size="small" color={colors.blue} />

@@ -37,25 +37,23 @@ export class ApiError extends Error {
   }
 }
 
-function messageFromPayload(payload: unknown, fallback: string) {
-  if (typeof payload === "string" && payload.trim()) {
-    const message = payload.trim();
-    return message.length <= 240 && !message.startsWith("<") ? message : fallback;
-  }
-  if (!payload || typeof payload !== "object") return fallback;
-
-  const record = payload as Record<string, unknown>;
-  const detail = record.detail ?? record.message;
-  if (typeof detail === "string" && detail.trim()) {
-    const message = detail.trim();
-    return message.length <= 240 ? message : fallback;
-  }
-
-  const messages = Object.entries(record).flatMap(([field, value]) => {
-    const values = Array.isArray(value) ? value : [value];
-    return values.flatMap((item) => (typeof item === "string" ? [`${field}: ${item}`] : []));
-  });
-  return messages.length ? messages.join(" ") : fallback;
+function messageFromPayload(payload: unknown, fallback: string): string {
+  const collect = (value: unknown, prefix = ""): string[] => {
+    if (typeof value === "string") {
+      const message = value.trim();
+      return message && message.length <= 240 && !message.startsWith("<") ? [prefix ? `${prefix}: ${message}` : message] : [];
+    }
+    if (Array.isArray(value)) return value.flatMap((item) => collect(item, prefix));
+    if (value && typeof value === "object") {
+      return Object.entries(value as Record<string, unknown>).flatMap(([key, item]) => {
+        const label = ["detail", "message", "non_field_errors", "errors"].includes(key) ? prefix : (prefix ? `${prefix}.${key}` : key);
+        return collect(item, label);
+      });
+    }
+    return [];
+  };
+  const messages = collect(payload);
+  return messages.length ? messages.slice(0, 3).join(" ") : fallback;
 }
 
 export function toApiError(error: unknown) {
@@ -75,7 +73,7 @@ export function toApiError(error: unknown) {
       ? "Unable to reach ZUGU. Check your connection and try again."
       : status >= 500
         ? "We couldn't complete that request. Please try again shortly."
-        : "The request could not be completed.";
+        : `The request could not be completed (HTTP ${status}). Check the details and try again.`;
   return new ApiError(
     status !== null && status >= 500
       ? fallback

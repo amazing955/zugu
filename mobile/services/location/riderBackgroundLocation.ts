@@ -63,8 +63,9 @@ export async function startRiderBackgroundLocation() {
   if (!alreadyStarted) {
     await Location.startLocationUpdatesAsync(RIDER_LOCATION_TASK, {
       accuracy: Location.Accuracy.Balanced,
-      timeInterval: 10000,
-      distanceInterval: 20,
+      timeInterval: 15000,
+      // Send periodic updates even when the rider is stationary.
+      distanceInterval: 0,
       pausesUpdatesAutomatically: false,
       showsBackgroundLocationIndicator: true,
       foregroundService: {
